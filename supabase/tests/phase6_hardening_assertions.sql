@@ -1,4 +1,4 @@
--- Payment hardening assertions (migration 20261214040000).
+-- Payment hardening assertions (migration 20261214031455).
 -- DISPOSABLE PostgreSQL ONLY (see run_sql_tests.sh). Everything rolls back.
 begin;
 

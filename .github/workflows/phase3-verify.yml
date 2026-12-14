@@ -44,7 +44,7 @@ jobs:
           grant usage on schema auth to anon, authenticated;
           SQL
           for f in \
-            supabase/migrations/20261103160000_phase1_foundation.sql \
+            supabase/migrations/20261103163242_phase1_foundation.sql \
             supabase/migrations/20261103183842_phase2_auth_foundation.sql \
             supabase/migrations/20261109024407_phase3_booking_holds.sql \
             supabase/tests/phase1_assertions.sql \

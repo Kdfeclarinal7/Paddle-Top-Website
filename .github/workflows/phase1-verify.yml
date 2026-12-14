@@ -42,7 +42,7 @@ jobs:
           create role authenticated nologin;
           SQL
           docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U postgres -d postgres \
-            < supabase/migrations/20261103160000_phase1_foundation.sql
+            < supabase/migrations/20261103163242_phase1_foundation.sql
           docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U postgres -d postgres \
             < supabase/tests/phase1_assertions.sql
 

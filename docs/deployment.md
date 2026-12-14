@@ -1,21 +1,21 @@
 # Deployment (Supabase + Cloudflare Pages)
 
 Every step here changes hosted infrastructure and needs the owner's explicit approval.
-Nothing in this branch has been applied to a hosted project.
 
-> As of 2026-12-14 the project `ofznfywgvkwlvxzahezd` exists but is **paused**. Restore it from
-> the Supabase dashboard (Project → Restore). Do not create a new project; use this ref below.
+> Status 2026-12-14: hosted project `ofznfywgvkwlvxzahezd` has all eight migrations applied
+> (step 1 done). Edge Functions, secrets, Auth URLs and Cloudflare Pages (steps 2–4) are not done yet.
 
 ## 1. Database migrations
 
-Eight migrations, applied in order. The hosted project previously had the first three.
+Eight migrations. Local filenames match the hosted migration history exactly
+(`20261103163242` … `20261214031457`); never rename or edit an applied file — add a new one.
 
 ```bash
 npx supabase login                                   # owner's account
 npx supabase link --project-ref ofznfywgvkwlvxzahezd
-npx supabase migration list                          # confirm which are already applied
-npx supabase db push --dry-run                       # review exactly what will run
-npx supabase db push                                 # applies 20261214010000 … 050000 (five files)
+npx supabase migration list                          # local and remote columns must match
+npx supabase db push --dry-run                       # for future migrations: review first
+npx supabase db push
 ```
 
 Migration 5 seeds five **hidden, unpriced** sample paddles (stock 0). They are never shown publicly until the owner prices and publishes them; delete them in the Owner Desk if unwanted.

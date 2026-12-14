@@ -1,4 +1,4 @@
--- Paddle reservation expiry (migration 20261214050000).
+-- Paddle reservation expiry (migration 20261214031457).
 -- DISPOSABLE PostgreSQL ONLY (see run_sql_tests.sh). Everything rolls back.
 begin;
 

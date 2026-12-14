@@ -52,7 +52,7 @@ An anonymous guest order submission is not implemented in Phase 1. Guest orders 
 
 ## Implemented RPCs and functions (Phases 3–6)
 
-Migrations: `20261109024407` (holds), `20261214010000` (owner operations), `20261214020000` (paddle sales), `20261214030000` (payments), `20261214040000` (payment hardening).
+Migrations: `20261109024407` (holds), `20261214031448` (owner operations), `20261214031450` (paddle sales), `20261214031452` (payments), `20261214031455` (payment hardening), `20261214031457` (paddle order expiry).
 
 - Public: `get_court_availability(date)`.
 - Customer: `create_booking_hold`, `get_active_booking_hold`, `release_booking_hold` (one active hold per customer), `create_paddle_order` (pay at pickup).
