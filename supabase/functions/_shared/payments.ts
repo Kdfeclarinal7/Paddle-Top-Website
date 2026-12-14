@@ -65,7 +65,11 @@ export async function verifySignature(rawBody: string, header: string | null, se
     return [kv.slice(0, i).trim(), kv.slice(i + 1).trim()];
   }));
   const expected = live ? parts.li : parts.te;
-  if (!parts.t || !expected) return false;
+  // No max-age check on t: PayMongo retries failed deliveries up to 12 times with
+  // backoff and allows dashboard resends for 2 weeks, without documenting whether t
+  // is re-issued. Replays are harmless: each delivery re-fetches the session from
+  // PayMongo and payment_record_paid is idempotent per checkout and event id.
+  if (!/^\d+$/.test(parts.t ?? '') || !expected) return false;
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret),
     { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key,

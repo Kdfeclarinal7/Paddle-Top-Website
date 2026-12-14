@@ -46,6 +46,9 @@ const first = await holdAndStart(a, '10:00', '12:00');
 assert.equal(Number(first.checkout.amount_php), 1000);
 const again = await call(a.token, { action: 'start', hold_id: first.hold.id });
 assert.equal(again.body.checkout_url, first.checkout.checkout_url, 'repeat start must reuse session');
+// An early "paid" event (session not paid yet) must ask PayMongo to retry.
+const early = await (await fetch(`${MOCK}/test/replay/${sessionId(first.checkout)}`, { method: 'POST' })).json();
+assert.equal(early.status, 503, 'early paid event must be retried, not acknowledged');
 const payRes = await pay(first.checkout);
 assert.equal(payRes.status, 303);
 assert.match(payRes.headers.get('location'), new RegExp(`/booking\\?checkout=${first.checkout.id}$`));
@@ -56,6 +59,10 @@ assert.match(status1.body.court_reservations.reference_code, /^PT-[0-9A-F]{8}$/)
 // 3. Duplicate webhook delivery is harmless; forged signature is rejected.
 const replay = await (await fetch(`${MOCK}/test/replay/${sessionId(first.checkout)}`, { method: 'POST' })).json();
 assert.equal(replay.status, 200);
+// A legitimate retry/resend signed long ago is still processed (idempotently).
+const oldT = Math.floor(Date.now() / 1000) - 10 * 86400;
+const oldDelivery = await (await fetch(`${MOCK}/test/replay/${sessionId(first.checkout)}?t=${oldT}`, { method: 'POST' })).json();
+assert.equal(oldDelivery.status, 200, 'old but validly signed delivery must be accepted');
 const forged = await (await fetch(`${MOCK}/test/forge/${sessionId(first.checkout)}`, { method: 'POST' })).json();
 assert.equal(forged.status, 401);
 const { data: ledger } = await admin.from('financial_transactions')

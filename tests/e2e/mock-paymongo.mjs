@@ -16,6 +16,8 @@ const WEBHOOK_URL = process.env.MOCK_PAYMONGO_WEBHOOK_URL
 const PUBLIC_URL = process.env.MOCK_PAYMONGO_PUBLIC_URL ?? `http://localhost:${PORT}`;
 
 const sessions = new Map();
+// Run prefix keeps ids unique across simulator restarts (the local DB keeps old checkouts).
+const run = Date.now().toString(36);
 let seq = 0;
 
 const send = (res, status, body, headers = {}) => {
@@ -34,13 +36,12 @@ const sessionResource = (s) => ({
   } },
 });
 
-export async function deliverWebhook(s, { signatureSecret = WEBHOOK_SECRET, eventId } = {}) {
+export async function deliverWebhook(s, { signatureSecret = WEBHOOK_SECRET, eventId, t = Math.floor(Date.now() / 1000) } = {}) {
   const body = JSON.stringify({ data: {
-    id: eventId ?? `evt_mock_${++seq}`, type: 'event',
+    id: eventId ?? `evt_mock_${run}_${++seq}`, type: 'event',
     attributes: { type: 'checkout_session.payment.paid', livemode: false,
       created_at: Math.floor(Date.now() / 1000), data: sessionResource(s).data },
   } });
-  const t = Math.floor(Date.now() / 1000);
   const sig = crypto.createHmac('sha256', signatureSecret).update(`${t}.${body}`).digest('hex');
   const res = await fetch(WEBHOOK_URL, {
     method: 'POST', body,
@@ -56,7 +57,7 @@ http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/v2/checkout_sessions') {
       if (!authorized(req)) return send(res, 401, { errors: [{ code: 'unauthorized' }] });
       const attrs = JSON.parse(await readBody(req)).data.attributes;
-      const id = `cs_mock_${++seq}`;
+      const id = `cs_mock_${run}_${++seq}`;
       sessions.set(id, { id, attrs, status: 'active', payments: [] });
       return send(res, 200, { data: { id, type: 'checkout_session', attributes: {
         checkout_url: `${PUBLIC_URL}/checkout/${id}`, livemode: false,
@@ -92,7 +93,7 @@ ${s.status === 'expired' ? '<p id="expired">This checkout has expired.</p>' : `
       if (req.method === 'POST' && parts[2] === 'pay') {
         if (s.status === 'expired') return send(res, 400, { error: 'expired' });
         if (!s.payments.length) {
-          s.payments.push({ id: `pay_mock_${++seq}`, type: 'payment', attributes: {
+          s.payments.push({ id: `pay_mock_${run}_${++seq}`, type: 'payment', attributes: {
             amount, currency: 'PHP', status: 'paid', source: { type: 'gcash' } } });
         }
         if (url.searchParams.get('webhook') !== '0') {
@@ -106,7 +107,7 @@ ${s.status === 'expired' ? '<p id="expired">This checkout has expired.</p>' : `
     // Test hooks: re-send (duplicate) or forge (bad signature) a webhook.
     if (req.method === 'POST' && parts[0] === 'test' && sessions.has(parts[2])) {
       const s = sessions.get(parts[2]);
-      if (parts[1] === 'replay') return send(res, 200, await deliverWebhook(s, { eventId: url.searchParams.get('event') ?? undefined }));
+      if (parts[1] === 'replay') return send(res, 200, await deliverWebhook(s, { eventId: url.searchParams.get('event') ?? undefined, t: Number(url.searchParams.get('t')) || undefined }));
       if (parts[1] === 'forge') return send(res, 200, await deliverWebhook(s, { signatureSecret: 'wrong' }));
     }
     if (url.pathname === '/test/sessions') return send(res, 200, [...sessions.values()]);

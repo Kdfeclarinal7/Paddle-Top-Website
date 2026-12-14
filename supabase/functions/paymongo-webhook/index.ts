@@ -29,7 +29,10 @@ Deno.serve(async (req) => {
 
   try {
     const result = await syncPaidCheckout(session.id, { id: String(data.id ?? `${type}:${session.id}`), type });
-    return json({ received: true, status: result?.status ?? 'not_paid' });
+    // The event says paid but PayMongo's session does not show it yet: answer
+    // non-2xx so PayMongo retries instead of the payment going unrecorded.
+    if (!result) return json({ error: 'Payment not visible yet' }, 503);
+    return json({ received: true, status: result.status });
   } catch (e) {
     console.error('webhook processing failed', e instanceof Error ? e.message : e);
     return json({ error: 'Processing failed' }, 500);
