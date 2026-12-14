@@ -1,8 +1,8 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { UserPlus, Search, CalendarDays } from 'lucide-react';
-import { CourtId } from '../../../types';
 import { AdminReservation, ReservationStatus } from '../../../types/admin';
-import { adminService, formatCurrencyPHP, getTodayDateString, getRelativeDateString } from '../../../services/adminService';
+import { adminService, formatCurrencyPHP, getRelativeDateString, paymentMethodLabel, useAsync } from '../../../services/adminService';
+import { AdminLoading, AdminNotice } from '../AdminStates';
 import { ReservationDetailModal } from '../modals/ReservationDetailModal';
 import { WalkInModal } from '../modals/WalkInModal';
 
@@ -11,9 +11,24 @@ interface AdminReservationsViewProps {
 }
 
 export const AdminReservationsView: React.FC<AdminReservationsViewProps> = ({ onRefreshAll }) => {
-  const [reservations, setReservations] = useState<AdminReservation[]>(() => adminService.getReservations());
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
   const [dateFilter, setDateFilter] = useState<'today' | 'tomorrow' | 'upcoming' | 'past' | 'all'>('today');
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQuery(searchQuery.trim()), 300);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
+
+  // A search covers all dates (server-side); otherwise load the selected range.
+  const { data, loading, error, reload } = useAsync(() => {
+    if (debouncedQuery) return adminService.searchReservations(debouncedQuery);
+    const ranges = {
+      today: [0, 0], tomorrow: [1, 1], upcoming: [0, 120], past: [-120, -1], all: [-365, 365],
+    } as const;
+    const [from, to] = ranges[dateFilter];
+    return adminService.getReservations(getRelativeDateString(from), getRelativeDateString(to));
+  }, [dateFilter, debouncedQuery]);
+  const reservations = data ?? [];
   const [courtFilter, setCourtFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
 
@@ -21,31 +36,14 @@ export const AdminReservationsView: React.FC<AdminReservationsViewProps> = ({ on
   const [showWalkIn, setShowWalkIn] = useState<boolean>(false);
 
   const refresh = () => {
-    setReservations(adminService.getReservations());
+    reload();
     onRefreshAll();
   };
 
-  const todayStr = getTodayDateString();
-  const tomorrowStr = getRelativeDateString(1);
 
   // Filtered reservations
   const filtered = useMemo(() => {
     return reservations.filter((r) => {
-      // Search
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase().trim();
-        const matchName = r.customerName.toLowerCase().includes(q);
-        const matchPhone = (r.customerPhone || '').toLowerCase().includes(q);
-        const matchRef = r.referenceCode.toLowerCase().includes(q);
-        if (!matchName && !matchPhone && !matchRef) return false;
-      }
-
-      // Date Filter
-      if (dateFilter === 'today' && r.date !== todayStr) return false;
-      if (dateFilter === 'tomorrow' && r.date !== tomorrowStr) return false;
-      if (dateFilter === 'upcoming' && r.date < todayStr) return false;
-      if (dateFilter === 'past' && r.date >= todayStr) return false;
-
       // Court Filter
       if (courtFilter !== 'all' && r.courtId !== courtFilter) return false;
 
@@ -54,7 +52,7 @@ export const AdminReservationsView: React.FC<AdminReservationsViewProps> = ({ on
 
       return true;
     });
-  }, [reservations, searchQuery, dateFilter, courtFilter, statusFilter, todayStr, tomorrowStr]);
+  }, [reservations, courtFilter, statusFilter]);
 
   const getStatusBadge = (status: ReservationStatus) => {
     switch (status) {
@@ -123,7 +121,8 @@ export const AdminReservationsView: React.FC<AdminReservationsViewProps> = ({ on
           <Search size={16} strokeWidth={1.75} className="absolute left-3.5 top-3.5 text-neutral-400" />
           <input
             type="text"
-            placeholder="Search player name, phone, or code (e.g. PT-90412)..."
+            placeholder="Search name, email, phone, or reference code (all dates)…"
+            aria-label="Search reservations"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50/50 dark:bg-white/[0.02] text-sm text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#84CC16]"
@@ -189,7 +188,11 @@ export const AdminReservationsView: React.FC<AdminReservationsViewProps> = ({ on
 
       {/* Reservation List Table */}
       <div className="bg-white dark:bg-[#0A1220] rounded-2xl border border-neutral-200 dark:border-white/5 overflow-hidden shadow-sm">
-        {filtered.length === 0 ? (
+        {error ? (
+          <div className="p-4"><AdminNotice tone="error" onRetry={reload}>{error}</AdminNotice></div>
+        ) : loading && !data ? (
+          <AdminLoading label="Loading reservations…" />
+        ) : filtered.length === 0 ? (
           <div className="p-12 text-center text-neutral-500 dark:text-neutral-400 space-y-2">
             <CalendarDays size={32} strokeWidth={1.75} className="mx-auto text-neutral-400" />
             <div className="font-semibold text-neutral-800 dark:text-neutral-200">No reservations found</div>
@@ -248,7 +251,9 @@ export const AdminReservationsView: React.FC<AdminReservationsViewProps> = ({ on
                         {formatCurrencyPHP(res.amountPaidPHP)}
                       </div>
                       <div className="text-[11px] text-neutral-400 flex items-center gap-1">
-                        <span>{res.paymentMethod}</span>
+                        <span className={res.paymentStatus === 'paid' ? '' : 'text-amber-600 dark:text-amber-400 font-semibold'}>
+                          {res.paymentStatus === 'paid' ? paymentMethodLabel(res.paymentMethod) : res.paymentStatus}
+                        </span>
                         <span>·</span>
                         <span className="capitalize">{res.playerType}</span>
                       </div>

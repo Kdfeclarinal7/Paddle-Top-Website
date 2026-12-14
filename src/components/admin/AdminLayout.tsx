@@ -16,7 +16,7 @@ import {
 import { AdminViewTab } from '../../types/admin';
 import { Logo } from '../brand/Logo';
 import { useTheme } from '../../context/ThemeContext';
-import { adminService } from '../../services/adminService';
+import { adminService, computeCourtsStatus, getTodayDateString, useAsync } from '../../services/adminService';
 import { AdminTodayView } from './views/AdminTodayView';
 import { AdminReservationsView } from './views/AdminReservationsView';
 import { AdminClosuresView } from './views/AdminClosuresView';
@@ -101,7 +101,13 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     setRefreshKey((k) => k + 1);
   };
 
-  const courts = adminService.getCourtsStatusToday();
+  const header = useAsync(async () => {
+    const [reservations, closures] = await Promise.all([
+      adminService.getReservations(getTodayDateString()), adminService.getClosures(),
+    ]);
+    return computeCourtsStatus(reservations, closures);
+  }, [refreshKey]);
+  const courts = header.data ?? [];
   const activeCourtsCount = courts.filter((c) => c.status === 'active' || c.status === 'ending_soon').length;
   const closedCourtsCount = courts.filter((c) => c.status === 'closed').length;
 
@@ -228,7 +234,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       </header>
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8" key={refreshKey}>
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {activeTab === 'today' && <AdminTodayView onRefreshAll={handleRefreshAll} />}
         {activeTab === 'reservations' && <AdminReservationsView onRefreshAll={handleRefreshAll} />}
         {activeTab === 'closures' && <AdminClosuresView onRefreshAll={handleRefreshAll} />}

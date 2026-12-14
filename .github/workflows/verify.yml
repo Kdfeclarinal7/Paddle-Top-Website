@@ -1,0 +1,97 @@
+name: PADDLE TOP verification
+
+# Runs on feature branches and pull requests to main. Uses only disposable
+# local databases and the simulated PayMongo provider: no secrets, no hosted
+# Supabase project, no real payment provider.
+on:
+  push:
+    branches: ['feature/**']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  sql:
+    name: Migrations, SQL assertions, concurrency
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: ci-temporary
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Apply all migrations and run SQL tests
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash supabase/tests/run_sql_tests.sh
+
+  app:
+    name: Type check, build, function check, hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Edge Functions
+        run: deno check supabase/functions/payments/index.ts supabase/functions/paymongo-webhook/index.ts
+      - name: No secrets or mock business state in the browser bundle
+        run: |
+          ! grep -rE 'service_role|SUPABASE_SECRET|SERVICE_ROLE_KEY|PAYMONGO_SECRET|sk_(live|test)_' src dist
+          ! grep -rE 'localStorage\.(setItem|getItem)\(' src --include=*.ts --include=*.tsx | grep -v 'src/context/ThemeContext.tsx'
+          ! grep -rE 'MockPaymentModal|legacyMockBookingService|INITIAL_PADDLES' src
+
+  e2e:
+    name: Browser and payment flow (local stack, simulated PayMongo)
+    runs-on: ubuntu-latest
+    needs: [sql, app]
+    env:
+      SUPABASE_CLI: supabase
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 2.116.0
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: supabase start
+      - name: Serve Edge Functions with mock payment config
+        run: |
+          supabase functions serve --env-file tests/e2e/functions.test.env > functions.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:54321/functions/v1/payments | grep -qE '^(401|405|503)$' && break
+            sleep 2
+          done
+      - name: Start PayMongo simulator
+        run: node tests/e2e/mock-paymongo.mjs > simulator.log 2>&1 &
+      - run: node tests/e2e/payments.integration.mjs
+      - run: npx playwright test
+      - name: Logs on failure
+        if: failure()
+        run: tail -n 200 functions.log simulator.log || true

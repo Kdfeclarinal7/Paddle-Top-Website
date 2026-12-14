@@ -13,6 +13,8 @@ import { BookingPage } from './components/booking/BookingPage';
 import { PaddlesPage } from './components/paddles/PaddlesPage';
 import { OwnerDeskGate } from './components/admin/OwnerDeskGate';
 import { AuthProvider } from './context/AuthContext';
+import { MyBookingsPage } from './components/account/MyBookingsPage';
+import { PoliciesPage } from './components/legal/PoliciesPage';
 
 export default function App() {
   const [currentPath, setCurrentPath] = useState<string>(() => {
@@ -91,6 +93,8 @@ export default function App() {
   const isBookingPage = currentPath === '/booking' || currentPath.startsWith('/booking');
   const isPaddlesPage = currentPath === '/paddles' || currentPath.startsWith('/paddles');
   const isAdminPage = currentPath === '/admin' || currentPath.startsWith('/admin');
+  const isAccountPage = currentPath.startsWith('/account');
+  const isPoliciesPage = currentPath.startsWith('/policies');
 
   return (
     <AuthProvider>
@@ -110,6 +114,7 @@ export default function App() {
             onNavigateBooking={handleBookCourtClick}
             onNavigatePaddles={() => navigate('/paddles')}
             onNavigateSection={handleNavigateSection}
+            onNavigateAccount={() => navigate('/account')}
           />
 
           {/* View Switcher: /booking vs /paddles vs / (Home) */}
@@ -117,6 +122,14 @@ export default function App() {
             <BookingPage
               initialCourtId={courtParam}
               onNavigateHome={() => navigate('/')}
+              onNavigateBookings={() => navigate('/account')}
+            />
+          ) : isPoliciesPage ? (
+            <PoliciesPage onNavigateHome={() => navigate('/')} />
+          ) : isAccountPage ? (
+            <MyBookingsPage
+              onNavigateHome={() => navigate('/')}
+              onNavigateBooking={() => navigate('/booking')}
             />
           ) : isPaddlesPage ? (
             <PaddlesPage

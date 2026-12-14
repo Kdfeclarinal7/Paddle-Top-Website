@@ -4,7 +4,6 @@ export type OrderStatus = 'Pending' | 'Confirmed' | 'Ready for Pickup' | 'Comple
 
 export type PaymentStatus = 'Pending' | 'Paid' | 'Failed' | 'Refunded';
 
-export type PaymentMethod = 'VENUE_COUNTER' | 'GCASH_MOCK' | 'CARD_MOCK';
 
 export interface PaddleSpecification {
   weight: string;
@@ -21,11 +20,11 @@ export interface PaddleProduct {
   id: string;
   slug: string;
   name: string;
-  series: 'Pro Series' | 'Velocity Series' | 'Tour Series' | 'Club Series' | 'Limited Edition';
+  series: string;
   tagline: string;
   shortDescription: string;
   description: string;
-  pricePHP: number;
+  pricePHP: number | null; // null = unpriced draft (cannot be published)
   stockQuantity: number;
   stockStatus: StockStatus;
   visible: boolean;
@@ -36,6 +35,8 @@ export interface PaddleProduct {
     bezel: string;
     accent: string;
   };
+  imageUrl?: string | null;
+  archivedAt?: string | null;
 }
 
 export interface PaddleOrderCustomer {
@@ -57,8 +58,10 @@ export interface PaddleOrder {
   customer: PaddleOrderCustomer;
   orderStatus: OrderStatus;
   paymentStatus: PaymentStatus;
-  paymentMethod: PaymentMethod;
+  paymentMethod: string | null; // ledger method once paid (see PAYMENT_METHOD_LABELS)
   fulfillmentType: 'VENUE_PICKUP';
   pickupLocation: string;
+  expiresAt: string | null; // pickup deadline for unpaid online orders
+  cancelledReason: 'expired' | 'owner' | null;
   createdAt: string;
 }

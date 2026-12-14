@@ -23,7 +23,7 @@ export const EditorialTeaser: React.FC<EditorialTeaserProps> = ({ onExplorePaddl
               <div className="lg:col-span-7 space-y-6">
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-[#84CC16]/15 text-[#A3E635] text-xs font-mono font-bold tracking-wider uppercase">
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>Venue Pro Counter · Demo & Rental</span>
+                  <span>Venue Pro Counter</span>
                 </div>
 
                 <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white leading-tight font-display">
@@ -31,7 +31,7 @@ export const EditorialTeaser: React.FC<EditorialTeaserProps> = ({ onExplorePaddl
                 </h2>
 
                 <p className="text-base sm:text-lg text-neutral-300 max-w-xl leading-relaxed">
-                  Explore equipment options and demo paddles available directly at the venue counter for open practice, match play, and equipment testing.
+                  Browse the paddles we stock, reserve one online, and pick it up at the venue counter.
                 </p>
 
                 <div className="pt-2 flex flex-wrap items-center gap-6 text-xs sm:text-sm text-neutral-300">

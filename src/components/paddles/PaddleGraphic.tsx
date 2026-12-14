@@ -135,7 +135,7 @@ export const PaddleGraphic: React.FC<PaddleGraphicProps> = ({
           letterSpacing="1.5"
           textAnchor="middle"
         >
-          DEMO MODEL · PROVISIONAL
+          ILLUSTRATION · NOT ACTUAL PRODUCT
         </text>
 
         {/* Throat Connection */}

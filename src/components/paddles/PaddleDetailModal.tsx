@@ -31,7 +31,7 @@ export const PaddleDetailModal: React.FC<PaddleDetailModalProps> = ({
   if (!product) return null;
 
   const isSoldOut = product.stockStatus === 'SOLD_OUT';
-  const maxStock = product.stockQuantity;
+  const maxStock = Math.min(5, product.stockQuantity); // server allows 1-5 per order
 
   const handleDecrease = () => {
     setQuantity((prev) => Math.max(1, prev - 1));
@@ -43,7 +43,7 @@ export const PaddleDetailModal: React.FC<PaddleDetailModalProps> = ({
     }
   };
 
-  const totalPrice = product.pricePHP * quantity;
+  const totalPrice = (product.pricePHP ?? 0) * quantity;
 
   return (
     <div
@@ -61,7 +61,7 @@ export const PaddleDetailModal: React.FC<PaddleDetailModalProps> = ({
           <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
             <span>{product.series}</span>
             <span>·</span>
-            <span>Demo Showcase</span>
+            <span>Pro Shop</span>
           </div>
 
           <button
@@ -79,11 +79,15 @@ export const PaddleDetailModal: React.FC<PaddleDetailModalProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
             {/* Visual Column */}
             <div className="md:col-span-5 flex flex-col items-center justify-center bg-neutral-50 dark:bg-white/[0.02] p-6 rounded-2xl border border-neutral-100 dark:border-white/5">
-              <PaddleGraphic product={product} size="lg" className="w-full" />
+              {product.imageUrl ? (
+            <img src={product.imageUrl} alt={product.name} loading="lazy" className="max-h-64 w-full object-contain" />
+          ) : (
+            <PaddleGraphic product={product} size="lg" className="w-full" />
+          )}
               
               <div className="mt-4 flex items-center gap-1.5 text-xs text-neutral-500 dark:text-neutral-400">
                 <ShieldCheck className="w-4 h-4 text-[#84CC16]" />
-                <span>Venue Pickup (Provisional)</span>
+                <span>Venue Pickup</span>
               </div>
             </div>
 
@@ -94,17 +98,17 @@ export const PaddleDetailModal: React.FC<PaddleDetailModalProps> = ({
                 <div className="mb-2">
                   {isSoldOut ? (
                     <span className="text-xs font-semibold text-neutral-400 dark:text-neutral-500">
-                      Currently unavailable (Demo)
+                      Currently unavailable
                     </span>
                   ) : product.stockStatus === 'LOW_STOCK' ? (
                     <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-600 dark:text-amber-400">
                       <AlertTriangle className="w-3.5 h-3.5" />
-                      Low stock demo: {product.stockQuantity} remaining
+                      Low stock: {product.stockQuantity} remaining
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#3F6212] dark:text-[#A3E635]">
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      Available for venue pickup ({product.stockQuantity} demo units)
+                      Available for venue pickup ({product.stockQuantity} in stock)
                     </span>
                   )}
                 </div>
@@ -122,7 +126,7 @@ export const PaddleDetailModal: React.FC<PaddleDetailModalProps> = ({
               <div className="pt-2 border-t border-neutral-100 dark:border-white/10">
                 <div className="flex items-center justify-between mb-3">
                   <h4 className="text-xs font-mono uppercase tracking-wider text-neutral-400 dark:text-neutral-500">
-                    Specifications (Provisional)
+                    Specifications
                   </h4>
                   <span className="text-[10px] font-mono text-neutral-400 dark:text-neutral-500">
                     TBD on confirmed stock
@@ -173,7 +177,7 @@ export const PaddleDetailModal: React.FC<PaddleDetailModalProps> = ({
                 <div>
                   <strong className="font-bold text-neutral-900 dark:text-white">Venue Pickup</strong>
                   <p className="mt-0.5 text-neutral-500 dark:text-neutral-400">
-                    Pickup details will be confirmed with your order. Fulfillment arrangements are provisional.
+                    Reserve online and pay at the venue counter when you collect your paddle.
                   </p>
                 </div>
               </div>

@@ -6,22 +6,7 @@ export interface Court {
   shortLabel: string;
   description: string;
   imagePlaceholderId: string;
-  pricingPlaceholder: string;
   imageCustomUrl?: string;
-}
-
-export interface VenueInfo {
-  name: string;
-  tagline: string;
-  locationPlaceholder: string;
-  addressPlaceholder: string;
-  provisionalHours: string;
-  contactChannels: {
-    phone: string;
-    facebook: string;
-    messenger: string;
-    mapsUrl: string;
-  };
 }
 
 export type Theme = 'light' | 'dark';

@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { LogOut, UserRound } from 'lucide-react';
+import { CalendarDays, LogOut, UserRound } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
-export const AccountMenu: React.FC = () => {
+export const AccountMenu: React.FC<{ onNavigateAccount?: () => void }> = ({ onNavigateAccount }) => {
   const { user, signOut } = useAuth();
   const [open, setOpen] = useState(false);
   const [failedAvatar, setFailedAvatar] = useState<string | null>(null);
@@ -84,6 +84,16 @@ export const AccountMenu: React.FC = () => {
               {user.email ?? 'Signed-in account'}
             </p>
           </div>
+          {onNavigateAccount && (
+            <button
+              type="button"
+              onClick={() => { setOpen(false); onNavigateAccount(); }}
+              className="w-full mt-1 px-2.5 py-2 text-sm flex items-center gap-2 rounded-lg text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-white/10 text-left cursor-pointer"
+            >
+              <CalendarDays className="w-4 h-4" aria-hidden="true" />
+              My bookings
+            </button>
+          )}
           <button
             type="button"
             onClick={() => void handleSignOut()}

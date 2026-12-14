@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { CircleCheckBig, Clock, TriangleAlert, X } from 'lucide-react';
-import { AdminReservation } from '../../../types/admin';
-import { adminService, formatCurrencyPHP } from '../../../services/adminService';
+import { AdminPaymentMethod, AdminReservation } from '../../../types/admin';
+import { adminService, formatCurrencyPHP, paymentMethodLabel, PAYMENT_METHOD_LABELS } from '../../../services/adminService';
 import { ExtendSessionModal } from './ExtendSessionModal';
 
 interface ReservationDetailModalProps {
@@ -19,14 +19,37 @@ export const ReservationDetailModal: React.FC<ReservationDetailModalProps> = ({
 }) => {
   const [showExtend, setShowExtend] = useState<boolean>(false);
   const [confirmCancel, setConfirmCancel] = useState<boolean>(false);
+  const [busy, setBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [payMethod, setPayMethod] = useState<AdminPaymentMethod>('cash');
 
   if (!isOpen || !reservation) return null;
 
-  const handleStatusUpdate = (status: AdminReservation['status']) => {
-    adminService.updateReservationStatus(reservation.id, status);
-    onRefresh();
-    onClose();
+  // Transitions mirror admin_update_reservation_status: confirmed → any; active → completed/cancelled.
+  const isConfirmed = reservation.status === 'confirmed';
+  const isOpenSession = isConfirmed || reservation.status === 'active';
+
+  const run = async (action: () => Promise<unknown>) => {
+    setBusy(true);
+    setErrorMsg(null);
+    try {
+      await action();
+      onRefresh();
+      onClose();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Action failed.');
+    } finally {
+      setBusy(false);
+    }
   };
+
+  const handleStatusUpdate = (status: AdminReservation['status']) =>
+    run(() => adminService.updateReservationStatus(reservation.id, status));
+
+  const handleMarkPaid = () =>
+    run(async () => {
+      for (const id of reservation.pendingTransactionIds) await adminService.markTransactionPaid(id, payMethod);
+    });
 
   const getStatusBadge = (status: AdminReservation['status']) => {
     switch (status) {
@@ -117,7 +140,7 @@ export const ReservationDetailModal: React.FC<ReservationDetailModalProps> = ({
                   {formatCurrencyPHP(reservation.amountPaidPHP)} ({reservation.paymentStatus})
                 </span>
                 <span className="text-xs text-neutral-600 dark:text-neutral-400 block">
-                  Method: {reservation.paymentMethod}
+                  Method: {paymentMethodLabel(reservation.paymentMethod)}
                 </span>
                 <span className="text-xs text-neutral-500 block">
                   Channel: {reservation.playerType === 'walk-in' ? 'Walk-In Counter' : 'Online Booking'}
@@ -133,6 +156,38 @@ export const ReservationDetailModal: React.FC<ReservationDetailModalProps> = ({
               </div>
             )}
 
+            {errorMsg && (
+              <div role="alert" className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 text-red-700 dark:text-red-300 text-xs">
+                {errorMsg}
+              </div>
+            )}
+
+            {reservation.pendingTransactionIds.length > 0 && reservation.status !== 'cancelled' && reservation.status !== 'no_show' && (
+              <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/40 space-y-2">
+                <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">Payment pending — record it once collected at the desk.</p>
+                <div className="flex items-center gap-2">
+                  <select
+                    aria-label="Payment method received"
+                    value={payMethod}
+                    onChange={(e) => setPayMethod(e.target.value as AdminPaymentMethod)}
+                    className="flex-1 px-2.5 py-1.5 rounded-lg border border-neutral-300 dark:border-white/10 bg-white dark:bg-[#070D18] text-xs text-neutral-900 dark:text-white"
+                  >
+                    {(['cash', 'gcash', 'card', 'bank_transfer', 'other'] as AdminPaymentMethod[]).map((m) => (
+                      <option key={m} value={m}>{PAYMENT_METHOD_LABELS[m]}</option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={handleMarkPaid}
+                    className="px-3 py-1.5 rounded-lg bg-[#84CC16] hover:bg-[#65A30D] disabled:opacity-50 text-neutral-950 text-xs font-bold"
+                  >
+                    Mark Paid
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Quick Session Controls */}
             <div>
               <span className="text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 block mb-2.5">
@@ -140,9 +195,10 @@ export const ReservationDetailModal: React.FC<ReservationDetailModalProps> = ({
               </span>
 
               <div className="grid grid-cols-2 gap-2">
-                {reservation.status !== 'active' && reservation.status !== 'completed' && (
+                {isConfirmed && (
                   <button
                     type="button"
+                    disabled={busy}
                     onClick={() => handleStatusUpdate('active')}
                     className="py-2.5 px-3 rounded-xl bg-[#84CC16]/10 hover:bg-[#84CC16]/20 border border-[#84CC16]/30 text-xs font-bold text-[#65A30D] dark:text-[#A3E635] transition-all flex items-center justify-center gap-1.5"
                   >
@@ -151,9 +207,10 @@ export const ReservationDetailModal: React.FC<ReservationDetailModalProps> = ({
                   </button>
                 )}
 
-                {reservation.status !== 'completed' && (
+                {isOpenSession && (
                   <button
                     type="button"
+                    disabled={busy}
                     onClick={() => handleStatusUpdate('completed')}
                     className="py-2.5 px-3 rounded-xl bg-neutral-100 hover:bg-neutral-200 dark:bg-white/5 dark:hover:bg-white/10 border border-neutral-200 dark:border-white/10 text-xs font-semibold text-neutral-800 dark:text-neutral-200 transition-all flex items-center justify-center gap-1.5"
                   >
@@ -162,20 +219,21 @@ export const ReservationDetailModal: React.FC<ReservationDetailModalProps> = ({
                   </button>
                 )}
 
-                {reservation.status !== 'completed' && reservation.status !== 'cancelled' && (
+                {isOpenSession && (
                   <button
                     type="button"
                     onClick={() => setShowExtend(true)}
                     className="py-2.5 px-3 rounded-xl bg-neutral-100 hover:bg-neutral-200 dark:bg-white/5 dark:hover:bg-white/10 border border-neutral-200 dark:border-white/10 text-xs font-semibold text-neutral-800 dark:text-neutral-200 transition-all flex items-center justify-center gap-1.5"
                   >
                     <Clock size={14} strokeWidth={1.75} />
-                    <span>Extend Session (+1h)</span>
+                    <span>Extend Session</span>
                   </button>
                 )}
 
-                {reservation.status !== 'no_show' && reservation.status !== 'completed' && reservation.status !== 'cancelled' && (
+                {isConfirmed && (
                   <button
                     type="button"
+                    disabled={busy}
                     onClick={() => handleStatusUpdate('no_show')}
                     className="py-2.5 px-3 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-xs font-semibold text-amber-700 dark:text-amber-400 transition-all flex items-center justify-center gap-1.5"
                   >
@@ -187,17 +245,24 @@ export const ReservationDetailModal: React.FC<ReservationDetailModalProps> = ({
             </div>
 
             {/* Cancel Zone */}
-            {reservation.status !== 'cancelled' && reservation.status !== 'completed' && (
+            {isOpenSession && (
               <div className="pt-2 border-t border-neutral-200 dark:border-white/5">
                 {confirmCancel ? (
                   <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 space-y-2">
                     <p className="text-xs text-red-700 dark:text-red-300 font-semibold">
                       Confirm cancellation of {reservation.referenceCode}?
                     </p>
+                    {reservation.paymentStatus === 'paid' && (
+                      <p className="text-[11px] text-red-600 dark:text-red-400">
+                        This booking is paid. Cancelling does not refund automatically — issue any refund manually
+                        {reservation.paymentMethod?.startsWith('paymongo') ? ' from the PayMongo dashboard' : ''}.
+                      </p>
+                    )}
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => handleStatusUpdate('cancelled')}
+                        disabled={busy}
+                    onClick={() => handleStatusUpdate('cancelled')}
                         className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold"
                       >
                         Yes, Cancel Booking

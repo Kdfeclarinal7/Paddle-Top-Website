@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { UserPlus, TriangleAlert, X } from 'lucide-react';
 import { CourtId } from '../../../types';
 import { AdminPaymentMethod } from '../../../types/admin';
-import { adminService, formatCurrencyPHP } from '../../../services/adminService';
+import { adminService, formatCurrencyPHP, formatTimeDisplay, getTodayDateString, manilaTime, operatingHourList, PAYMENT_METHOD_LABELS, useAsync } from '../../../services/adminService';
 
 interface WalkInModalProps {
   isOpen: boolean;
@@ -21,22 +21,22 @@ export const WalkInModal: React.FC<WalkInModalProps> = ({
   const [hours, setHours] = useState<number>(1);
   const [customerName, setCustomerName] = useState<string>('');
   const [customerPhone, setCustomerPhone] = useState<string>('');
-  const [paymentMethod, setPaymentMethod] = useState<AdminPaymentMethod>('CASH');
+  const [paymentMethod, setPaymentMethod] = useState<AdminPaymentMethod | null>('cash');
   const [notes, setNotes] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  // Auto calculate current whole hour
-  const now = new Date();
-  const currentHour = now.getHours();
-  const clampedHour = Math.max(6, Math.min(22, currentHour));
-  const [startTime, setStartTime] = useState<string>(`${String(clampedHour).padStart(2, '0')}:00`);
+  const [saving, setSaving] = useState(false);
+  const [date, setDate] = useState(getTodayDateString);
+  const [startTime, setStartTime] = useState<string>(`${manilaTime(new Date()).slice(0, 2)}:00`);
+  const { data: settings, error: settingsError } = useAsync(() => adminService.getSettings(), []);
 
   if (!isOpen) return null;
 
-  const hourlyRate = adminService.getSettings().courtHourlyRatePHP;
-  const totalAmount = hourlyRate * hours;
+  const hourList = operatingHourList(settings);
+  const hourlyRate = settings?.courtHourlyRatePHP ?? null;
+  const totalAmount = hourlyRate == null ? null : hourlyRate * hours;
+  const effectiveStart = hourList.includes(startTime) ? startTime : hourList[0] ?? '';
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
 
@@ -44,24 +44,30 @@ export const WalkInModal: React.FC<WalkInModalProps> = ({
       setErrorMsg('Please enter player or team leader name.');
       return;
     }
-
-    const res = adminService.addWalkIn({
-      courtId,
-      hours,
-      startTime,
-      customerName: customerName.trim(),
-      customerPhone: customerPhone.trim() || 'Walk-in Desk',
-      paymentMethod,
-      notes: notes.trim()
-    });
-
-    if (!res.success) {
-      setErrorMsg(res.error || 'Failed to register walk-in.');
+    if (!effectiveStart || hourlyRate == null) {
+      setErrorMsg('Set the hourly rate and operating hours in Settings first.');
       return;
     }
 
-    onSuccess();
-    onClose();
+    setSaving(true);
+    try {
+      await adminService.addWalkIn({
+        courtId,
+        date,
+        hours,
+        startTime: effectiveStart,
+        customerName: customerName.trim(),
+        customerPhone: customerPhone.trim(),
+        paymentMethod,
+        notes: notes.trim()
+      });
+      onSuccess();
+      onClose();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to register walk-in.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -91,10 +97,10 @@ export const WalkInModal: React.FC<WalkInModalProps> = ({
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          {errorMsg && (
+          {(errorMsg || settingsError) && (
             <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 text-red-700 dark:text-red-300 text-xs flex items-start gap-2.5">
               <TriangleAlert size={16} strokeWidth={1.75} className="text-red-500 shrink-0 mt-0.5" />
-              <span>{errorMsg}</span>
+              <span>{errorMsg || settingsError}</span>
             </div>
           )}
 
@@ -124,28 +130,35 @@ export const WalkInModal: React.FC<WalkInModalProps> = ({
             </div>
           </div>
 
-          {/* Time & Duration */}
+          {/* Date, Time & Duration */}
           <div className="grid grid-cols-2 gap-3">
+            <div className="col-span-2">
+              <label htmlFor="walkin-date" className="block text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-2">
+                Date
+              </label>
+              <input
+                id="walkin-date"
+                type="date"
+                value={date}
+                min={getTodayDateString()}
+                onChange={(e) => setDate(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-300 dark:border-white/10 bg-white dark:bg-[#070D18] text-sm text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#84CC16]"
+              />
+            </div>
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-2">
                 Start Time
               </label>
               <select
-                value={startTime}
+                aria-label="Start time"
+                value={effectiveStart}
                 onChange={(e) => setStartTime(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-300 dark:border-white/10 bg-white dark:bg-[#070D18] text-sm text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#84CC16]"
               >
-                {Array.from({ length: 17 }).map((_, i) => {
-                  const h = i + 6;
-                  const val = `${String(h).padStart(2, '0')}:00`;
-                  const ampm = h >= 12 ? 'PM' : 'AM';
-                  const disp = `${h % 12 === 0 ? 12 : h % 12}:00 ${ampm}`;
-                  return (
-                    <option key={val} value={val}>
-                      {disp}
-                    </option>
-                  );
-                })}
+                {hourList.length === 0 && <option value="">Set hours in Settings</option>}
+                {hourList.map((val) => (
+                  <option key={val} value={val}>{formatTimeDisplay(val)}</option>
+                ))}
               </select>
             </div>
 
@@ -206,22 +219,22 @@ export const WalkInModal: React.FC<WalkInModalProps> = ({
           <div>
             <div className="flex items-center justify-between mb-2">
               <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-                Payment Method (Demo Options)
+                Payment Received
               </label>
               <span className="text-[10px] text-neutral-400">Desk record only</span>
             </div>
             <div className="grid grid-cols-3 gap-2">
               {[
-                { id: 'CASH', label: 'Cash Counter' },
-                { id: 'GCASH', label: 'GCash QR' },
-                { id: 'CARD', label: 'POS Terminal' }
+                ...(['cash', 'gcash', 'card', 'bank_transfer', 'other'] as AdminPaymentMethod[]).map((id) => ({ id, label: PAYMENT_METHOD_LABELS[id] })),
+                { id: null, label: 'Not yet paid' }
               ].map((p) => {
                 const isSelected = paymentMethod === p.id;
                 return (
                   <button
                     type="button"
-                    key={p.id}
-                    onClick={() => setPaymentMethod(p.id as AdminPaymentMethod)}
+                    key={p.id ?? 'unpaid'}
+                    aria-pressed={isSelected}
+                    onClick={() => setPaymentMethod(p.id)}
                     className={`py-2 px-2 rounded-xl border text-xs font-medium text-center transition-all ${
                       isSelected
                         ? 'border-[#84CC16] bg-[#84CC16]/10 text-neutral-900 dark:text-white font-semibold'
@@ -238,14 +251,14 @@ export const WalkInModal: React.FC<WalkInModalProps> = ({
           {/* Total & Summary Box */}
           <div className="p-4 rounded-xl bg-neutral-100 dark:bg-white/[0.03] border border-neutral-200 dark:border-white/5 flex items-center justify-between">
             <div>
-              <span className="text-xs text-neutral-500 dark:text-neutral-400 block">Total Due & Recorded</span>
+              <span className="text-xs text-neutral-500 dark:text-neutral-400 block">{paymentMethod ? 'Total Collected' : 'Total Due'}</span>
               <span className="text-xs font-mono text-neutral-600 dark:text-neutral-300">
-                {hours} hour{hours > 1 ? 's' : ''} × {formatCurrencyPHP(hourlyRate)}/hr
+                {hourlyRate == null ? 'Rate not set' : `${hours} hour${hours > 1 ? 's' : ''} × ${formatCurrencyPHP(hourlyRate)}/hr`}
               </span>
             </div>
             <div className="text-right">
               <span className="text-xl font-mono font-extrabold text-[#65A30D] dark:text-[#A3E635]">
-                {formatCurrencyPHP(totalAmount)}
+                {totalAmount == null ? '—' : formatCurrencyPHP(totalAmount)}
               </span>
             </div>
           </div>
@@ -261,9 +274,10 @@ export const WalkInModal: React.FC<WalkInModalProps> = ({
             </button>
             <button
               type="submit"
-              className="px-6 py-2.5 rounded-xl bg-[#84CC16] hover:bg-[#65A30D] text-neutral-950 font-bold text-sm shadow-md transition-all active:scale-[0.98]"
+              disabled={saving}
+              className="disabled:opacity-60 px-6 py-2.5 rounded-xl bg-[#84CC16] hover:bg-[#65A30D] text-neutral-950 font-bold text-sm shadow-md transition-all active:scale-[0.98]"
             >
-              Confirm & Check In Walk-In
+              {saving ? 'Saving…' : 'Confirm Walk-In'}
             </button>
           </div>
         </form>
