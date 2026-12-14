@@ -1,10 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Clock, ShieldCheck, XCircle } from 'lucide-react';
+import { Clock, CreditCard, ShieldCheck, XCircle } from 'lucide-react';
 import type { LiveBookingHold } from '../../services/bookingService';
 
 interface ActiveHoldViewProps {
   hold: LiveBookingHold;
   releasing: boolean;
+  paying: boolean;
+  checkoutStarted: boolean;
+  onPay: () => void;
   onRelease: () => void;
   onExpired: () => void;
 }
@@ -14,7 +17,7 @@ function remainingSeconds(iso: string): number {
 }
 
 export const ActiveHoldView: React.FC<ActiveHoldViewProps> = ({
-  hold, releasing, onRelease, onExpired,
+  hold, releasing, paying, checkoutStarted, onPay, onRelease, onExpired,
 }) => {
   // This countdown is display-only. Server expiry and slot claims are authoritative.
   const [seconds, setSeconds] = useState(() => remainingSeconds(hold.expires_at));
@@ -92,15 +95,22 @@ export const ActiveHoldView: React.FC<ActiveHoldViewProps> = ({
       </div>
 
       <p className="text-xs text-neutral-500 dark:text-neutral-400">
-        These hours are temporarily held in the booking system. This is not a confirmed
-        reservation and no payment has been taken.
+        These hours are held for you while you pay. Your booking is confirmed only after
+        the payment provider confirms your payment.
       </p>
 
-      <button type="button" disabled={releasing || seconds <= 0} onClick={onRelease}
-        className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-lg border border-neutral-200 dark:border-white/10 text-neutral-600 dark:text-neutral-300 hover:text-rose-600 dark:hover:text-rose-400 disabled:opacity-50">
-        <XCircle className="w-4 h-4" />
-        {releasing ? 'Releasing…' : 'Release Hold'}
-      </button>
+      <div className="flex flex-col sm:flex-row gap-3">
+        <button type="button" disabled={paying || releasing || seconds <= 0} onClick={onPay}
+          className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold rounded-xl bg-[#84CC16] hover:bg-[#A3E635] text-[#0A1120] shadow-md transition-all active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer">
+          <CreditCard className="w-4 h-4" />
+          {paying ? 'Opening secure checkout…' : checkoutStarted ? 'Continue Payment' : 'Proceed to Payment'}
+        </button>
+        <button type="button" disabled={paying || releasing || seconds <= 0} onClick={onRelease}
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-lg border border-neutral-200 dark:border-white/10 text-neutral-600 dark:text-neutral-300 hover:text-rose-600 dark:hover:text-rose-400 disabled:opacity-50 cursor-pointer">
+          <XCircle className="w-4 h-4" />
+          {releasing ? 'Releasing…' : 'Release Hold'}
+        </button>
+      </div>
 
       {seconds <= 0 && (
         <p role="status" className="text-xs text-amber-700 dark:text-amber-300">

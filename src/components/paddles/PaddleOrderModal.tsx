@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
-import { X, Check, ArrowRight, ShieldCheck, MapPin, CreditCard, Banknote, Smartphone, Copy, CheckCheck } from 'lucide-react';
-import { PaddleProduct, PaddleOrder, PaymentMethod, OrderStatus, PaymentStatus } from '../../types/paddle';
-import { generateOrderCode, savePaddleOrder } from '../../data/paddleProducts';
+import { X, Check, ArrowRight, MapPin, Banknote, Copy, CheckCheck } from 'lucide-react';
+import { PaddleProduct } from '../../types/paddle';
+import { createPaddleOrder, type PaddleOrderResult } from '../../services/paddleService';
+import { useAuth } from '../../context/AuthContext';
 
 interface PaddleOrderModalProps {
   product: PaddleProduct;
   quantity: number;
   onClose: () => void;
-  onOrderCompleted: (order: PaddleOrder) => void;
+  onOrderCompleted: () => void;
   onNavigateHome: () => void;
 }
 
@@ -18,21 +19,21 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
   onOrderCompleted,
   onNavigateHome,
 }) => {
+  const { user, signInWithGoogle } = useAuth();
   const [step, setStep] = useState<'DETAILS' | 'PAYMENT' | 'CONFIRMATION'>('DETAILS');
   const [copiedCode, setCopiedCode] = useState(false);
 
-  // Form states
-  const [fullName, setFullName] = useState('');
+  const [fullName, setFullName] = useState<string>(
+    (user?.user_metadata?.full_name as string | undefined) ?? '');
   const [mobile, setMobile] = useState('');
-  const [email, setEmail] = useState('');
   const [notes, setNotes] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('VENUE_COUNTER');
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [completedOrder, setCompletedOrder] = useState<PaddleOrderResult | null>(null);
 
-  // Completed order state
-  const [completedOrder, setCompletedOrder] = useState<PaddleOrder | null>(null);
-
-  const unitPrice = product.pricePHP;
+  // Display estimate only; the server recomputes price and checks stock.
+  const unitPrice = product.pricePHP ?? 0;
   const totalPrice = unitPrice * quantity;
 
   const validateStep1 = () => {
@@ -40,13 +41,8 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
     if (!fullName.trim()) errs.fullName = 'Full name is required';
     if (!mobile.trim()) {
       errs.mobile = 'Mobile number is required';
-    } else if (mobile.trim().length < 10) {
-      errs.mobile = 'Please enter a valid 10-11 digit mobile number';
-    }
-    if (!email.trim()) {
-      errs.email = 'Email address is required';
-    } else if (!email.includes('@')) {
-      errs.email = 'Please enter a valid email address';
+    } else if (!/^[+\d][\d\s-]{9,15}$/.test(mobile.trim())) {
+      errs.mobile = 'Please enter a valid mobile number';
     }
     setErrors(errs);
     return Object.keys(errs).length === 0;
@@ -54,48 +50,31 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
 
   const handleProceedToPayment = (e: React.FormEvent) => {
     e.preventDefault();
-    if (validateStep1()) {
-      setStep('PAYMENT');
-    }
+    if (validateStep1()) setStep('PAYMENT');
   };
 
-  const handleConfirmOrder = () => {
-    const orderCode = generateOrderCode();
-    const orderStatus: OrderStatus = 'Confirmed';
-    const paymentStatus: PaymentStatus = paymentMethod === 'VENUE_COUNTER' ? 'Pending' : 'Paid';
-
-    const newOrder: PaddleOrder = {
-      id: `ord_${Date.now()}`,
-      orderCode,
-      productId: product.id,
-      productName: product.name,
-      productSeries: product.series,
-      quantity,
-      unitPricePHP: unitPrice,
-      totalPricePHP: totalPrice,
-      customer: {
-        fullName: fullName.trim(),
-        mobile: mobile.trim(),
-        email: email.trim(),
-        notes: notes.trim() || undefined,
-      },
-      orderStatus,
-      paymentStatus,
-      paymentMethod,
-      fulfillmentType: 'VENUE_PICKUP',
-      pickupLocation: 'Venue Pickup · Details confirmed with order',
-      createdAt: new Date().toISOString(),
-    };
-
-    savePaddleOrder(newOrder);
-    setCompletedOrder(newOrder);
-    onOrderCompleted(newOrder);
-    setStep('CONFIRMATION');
+  const handleConfirmOrder = async () => {
+    if (submitting) return;
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      const order = await createPaddleOrder({
+        productId: product.id, quantity, name: fullName.trim(),
+        phone: mobile.trim(), note: notes.trim() || undefined,
+      });
+      setCompletedOrder(order);
+      onOrderCompleted();
+      setStep('CONFIRMATION');
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Could not place your order.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleCopyCode = () => {
     if (completedOrder) {
-      navigator.clipboard.writeText(completedOrder.orderCode);
+      void navigator.clipboard?.writeText(completedOrder.reference_code);
       setCopiedCode(true);
       setTimeout(() => setCopiedCode(false), 2000);
     }
@@ -115,11 +94,11 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
         <div className="flex items-center justify-between px-6 py-4 border-b border-neutral-100 dark:border-white/10">
           <div>
             <span className="text-xs font-mono uppercase tracking-wider text-neutral-400 dark:text-neutral-500">
-              {step === 'CONFIRMATION' ? 'Order Summary' : 'Venue Pickup Order (Demo)'}
+              {step === 'CONFIRMATION' ? 'Order Summary' : 'Venue Pickup Order'}
             </span>
             <h3 className="text-base font-bold text-neutral-900 dark:text-white">
               {step === 'DETAILS' && 'Step 1 of 2: Customer Contact'}
-              {step === 'PAYMENT' && 'Step 2 of 2: Payment Option (Mock)'}
+              {step === 'PAYMENT' && 'Step 2 of 2: Review & Reserve'}
               {step === 'CONFIRMATION' && 'Order Reference & Status'}
             </h3>
           </div>
@@ -128,6 +107,7 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
             <button
               type="button"
               onClick={onClose}
+              aria-label="Close"
               className="p-1.5 text-neutral-400 hover:text-neutral-700 dark:hover:text-white rounded-lg hover:bg-neutral-100 dark:hover:bg-white/10 transition-colors"
             >
               <X className="w-5 h-5" />
@@ -138,7 +118,18 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
         {/* Modal Content */}
         <div className="p-6 sm:p-8 max-h-[80vh] overflow-y-auto">
           {/* STEP 1: CUSTOMER CONTACT DETAILS */}
-          {step === 'DETAILS' && (
+          {step === 'DETAILS' && !user && (
+            <div className="space-y-5 text-center py-4">
+              <p className="text-sm text-neutral-600 dark:text-neutral-300">
+                Sign in with Google to reserve <strong>{product.name}</strong> for venue pickup.
+              </p>
+              <button type="button" onClick={() => void signInWithGoogle()}
+                className="px-6 py-2.5 text-xs font-bold text-[#0A1120] bg-[#84CC16] hover:bg-[#A3E635] rounded-xl shadow-sm cursor-pointer">
+                Continue with Google
+              </button>
+            </div>
+          )}
+          {step === 'DETAILS' && user && (
             <form onSubmit={handleProceedToPayment} className="space-y-6">
               {/* Item summary banner */}
               <div className="p-4 rounded-2xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/5 flex items-center justify-between">
@@ -147,7 +138,7 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
                     {product.name}
                   </h4>
                   <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                    {quantity} × ₱{unitPrice.toLocaleString()} · Venue Pickup (Provisional)
+                    {quantity} × ₱{unitPrice.toLocaleString()} · Venue pickup
                   </p>
                 </div>
                 <div className="text-right">
@@ -176,7 +167,7 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 gap-4">
                   <div>
                     <label className="block text-xs font-mono uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-1.5">
                       Mobile Number *
@@ -194,22 +185,6 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
                     )}
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-mono uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-1.5">
-                      Email Address *
-                    </label>
-                    <input
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="maria@example.com"
-                      className="w-full px-4 py-2.5 rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-black/20 text-neutral-900 dark:text-white text-sm focus:outline-hidden focus:border-[#84CC16] focus:ring-1 focus:ring-[#84CC16]"
-                    />
-                    {errors.email && (
-                      <p className="mt-1 text-xs text-rose-500">{errors.email}</p>
-                    )}
-                  </div>
                 </div>
 
                 <div>
@@ -230,7 +205,7 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
               <div className="flex items-start gap-2.5 text-xs text-neutral-500 dark:text-neutral-400 bg-neutral-50 dark:bg-white/[0.02] p-3 rounded-xl">
                 <MapPin className="w-4 h-4 text-[#84CC16] shrink-0 mt-0.5" />
                 <span>
-                  Venue Pickup: Pickup details will be confirmed with your order. Fulfillment arrangements are provisional.
+                  Venue pickup only. We'll use your Google account email ({user.email}) and mobile number to contact you about your order.
                 </span>
               </div>
 
@@ -247,17 +222,16 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
                   type="submit"
                   className="px-6 py-2.5 text-xs font-bold text-[#0A1120] bg-[#84CC16] hover:bg-[#A3E635] rounded-xl transition-all shadow-sm flex items-center gap-1.5 cursor-pointer active:scale-[0.98]"
                 >
-                  <span>Continue to Payment</span>
+                  <span>Review Order</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
             </form>
           )}
 
-          {/* STEP 2: PAYMENT METHOD & REVIEW */}
+          {/* STEP 2: REVIEW & RESERVE (pay at venue pickup) */}
           {step === 'PAYMENT' && (
             <div className="space-y-6">
-              {/* Order breakdown */}
               <div className="space-y-2 p-4 rounded-2xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/5 text-xs">
                 <div className="flex justify-between text-neutral-500 dark:text-neutral-400">
                   <span>Product</span>
@@ -265,7 +239,7 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
                 </div>
                 <div className="flex justify-between text-neutral-500 dark:text-neutral-400">
                   <span>Quantity</span>
-                  <span className="font-semibold text-neutral-900 dark:text-white">{quantity} units</span>
+                  <span className="font-semibold text-neutral-900 dark:text-white">{quantity} {quantity === 1 ? 'unit' : 'units'}</span>
                 </div>
                 <div className="flex justify-between text-neutral-500 dark:text-neutral-400">
                   <span>Customer</span>
@@ -273,118 +247,44 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
                 </div>
                 <div className="flex justify-between text-neutral-500 dark:text-neutral-400">
                   <span>Fulfillment</span>
-                  <span className="font-semibold text-[#3F6212] dark:text-[#A3E635]">Venue Pickup (Details confirmed with order)</span>
+                  <span className="font-semibold text-[#3F6212] dark:text-[#A3E635]">Venue pickup</span>
                 </div>
                 <div className="pt-2 border-t border-neutral-200 dark:border-white/10 flex justify-between items-baseline text-sm">
-                  <span className="font-bold text-neutral-900 dark:text-white">Estimated Total</span>
+                  <span className="font-bold text-neutral-900 dark:text-white">Total due at pickup</span>
                   <span className="text-lg font-black text-neutral-900 dark:text-white">₱{totalPrice.toLocaleString()}</span>
                 </div>
               </div>
 
-              {/* Payment Methods */}
-              <div>
-                <label className="block text-xs font-mono uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-3">
-                  Select Payment Option (Mock / Prototype)
-                </label>
-
-                <div className="space-y-3">
-                  {/* Option 1: Mock Option: Pay upon Venue Pickup */}
-                  <label
-                    onClick={() => setPaymentMethod('VENUE_COUNTER')}
-                    className={`flex items-start gap-3 p-4 rounded-2xl border cursor-pointer transition-all ${
-                      paymentMethod === 'VENUE_COUNTER'
-                        ? 'border-[#84CC16] bg-[#84CC16]/5 dark:bg-[#84CC16]/10 ring-1 ring-[#84CC16]'
-                        : 'border-neutral-200 dark:border-white/10 hover:border-neutral-300 dark:hover:border-white/20'
-                    }`}
-                  >
-                    <Banknote className="w-5 h-5 text-[#84CC16] shrink-0 mt-0.5" />
-                    <div className="flex-1">
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-bold text-neutral-900 dark:text-white">
-                          Mock Option: Pay upon Venue Pickup
-                        </span>
-                        <span className="text-[11px] font-mono uppercase text-neutral-400">
-                          Demo Flow
-                        </span>
-                      </div>
-                      <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
-                        Simulated pay-upon-pickup flow. Order Status will be Confirmed and Payment Status will be set to Pending. Final payment methods will be determined during backend integration.
-                      </p>
-                    </div>
-                  </label>
-
-                  {/* Option 2: Mock E-Wallet */}
-                  <label
-                    onClick={() => setPaymentMethod('GCASH_MOCK')}
-                    className={`flex items-start gap-3 p-4 rounded-2xl border cursor-pointer transition-all ${
-                      paymentMethod === 'GCASH_MOCK'
-                        ? 'border-[#84CC16] bg-[#84CC16]/5 dark:bg-[#84CC16]/10 ring-1 ring-[#84CC16]'
-                        : 'border-neutral-200 dark:border-white/10 hover:border-neutral-300 dark:hover:border-white/20'
-                    }`}
-                  >
-                    <Smartphone className="w-5 h-5 text-sky-500 shrink-0 mt-0.5" />
-                    <div className="flex-1">
-                      <span className="text-sm font-bold text-neutral-900 dark:text-white">
-                        Mock Option: Simulated E-Wallet
-                      </span>
-                      <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
-                        Simulated electronic settlement. Sets Payment Status to Paid for demonstration.
-                      </p>
-                    </div>
-                  </label>
-
-                  {/* Option 3: Mock Credit/Debit Card */}
-                  <label
-                    onClick={() => setPaymentMethod('CARD_MOCK')}
-                    className={`flex items-start gap-3 p-4 rounded-2xl border cursor-pointer transition-all ${
-                      paymentMethod === 'CARD_MOCK'
-                        ? 'border-[#84CC16] bg-[#84CC16]/5 dark:bg-[#84CC16]/10 ring-1 ring-[#84CC16]'
-                        : 'border-neutral-200 dark:border-white/10 hover:border-neutral-300 dark:hover:border-white/20'
-                    }`}
-                  >
-                    <CreditCard className="w-5 h-5 text-violet-500 shrink-0 mt-0.5" />
-                    <div className="flex-1">
-                      <span className="text-sm font-bold text-neutral-900 dark:text-white">
-                        Mock Option: Simulated Card
-                      </span>
-                      <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
-                        Simulated credit or debit card transaction. Sets Payment Status to Paid for demonstration.
-                      </p>
-                    </div>
-                  </label>
+              <div className="flex items-start gap-3 p-4 rounded-2xl border border-[#84CC16] bg-[#84CC16]/5 dark:bg-[#84CC16]/10">
+                <Banknote className="w-5 h-5 text-[#84CC16] shrink-0 mt-0.5" />
+                <div>
+                  <span className="text-sm font-bold text-neutral-900 dark:text-white">Pay at the venue counter</span>
+                  <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
+                    Your paddle is set aside for you. Pay when you collect it at the front desk. No payment is taken online.
+                  </p>
                 </div>
               </div>
 
-              {/* Status Explanation Strip */}
-              <div className="p-3 bg-neutral-100 dark:bg-white/5 rounded-xl text-xs space-y-1">
-                <div className="flex items-center gap-1.5 font-semibold text-neutral-800 dark:text-neutral-200">
-                  <ShieldCheck className="w-4 h-4 text-[#84CC16]" />
-                  <span>Order & Payment Separation (Demo)</span>
-                </div>
-                <p className="text-neutral-500 dark:text-neutral-400 text-[11px]">
-                  Order Status will be recorded as <strong className="text-neutral-900 dark:text-white">Confirmed</strong>. Payment Status will be{' '}
-                  <strong className="text-neutral-900 dark:text-white">
-                    {paymentMethod === 'VENUE_COUNTER' ? 'Pending (Pay upon collection)' : 'Paid (Simulated)'}
-                  </strong>.
-                </p>
-              </div>
+              {submitError && (
+                <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">{submitError}</p>
+              )}
 
-              {/* Payment Actions */}
               <div className="flex items-center justify-between pt-2">
                 <button
                   type="button"
                   onClick={() => setStep('DETAILS')}
-                  className="px-4 py-2.5 text-xs font-semibold text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-white/10 rounded-xl transition-colors cursor-pointer"
+                  disabled={submitting}
+                  className="px-4 py-2.5 text-xs font-semibold text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-white/10 rounded-xl transition-colors cursor-pointer disabled:opacity-50"
                 >
                   Back to Details
                 </button>
-
                 <button
                   type="button"
-                  onClick={handleConfirmOrder}
-                  className="px-6 py-2.5 text-xs font-bold text-[#0A1120] bg-[#84CC16] hover:bg-[#A3E635] rounded-xl transition-all shadow-md flex items-center gap-1.5 cursor-pointer active:scale-[0.98]"
+                  onClick={() => void handleConfirmOrder()}
+                  disabled={submitting}
+                  className="px-6 py-2.5 text-xs font-bold text-[#0A1120] bg-[#84CC16] hover:bg-[#A3E635] rounded-xl transition-all shadow-md flex items-center gap-1.5 cursor-pointer active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  <span>Order Paddle</span>
+                  <span>{submitting ? 'Reserving…' : 'Reserve for Pickup'}</span>
                   <Check className="w-4 h-4" />
                 </button>
               </div>
@@ -401,13 +301,13 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
 
               <div>
                 <span className="text-xs font-mono uppercase tracking-widest text-[#3F6212] dark:text-[#A3E635] font-bold">
-                  Order Successfully Placed (Demo)
+                  Order Placed
                 </span>
                 <h3 className="text-2xl sm:text-3xl font-extrabold text-neutral-900 dark:text-white mt-1">
-                  Order Confirmed
+                  Reserved for Pickup
                 </h3>
                 <p className="text-xs sm:text-sm text-neutral-500 dark:text-neutral-400 max-w-md mx-auto mt-2">
-                  Thank you, <strong className="text-neutral-900 dark:text-white">{completedOrder.customer.fullName}</strong>. Your paddle order has been recorded in the local demo system.
+                  Thank you, <strong className="text-neutral-900 dark:text-white">{completedOrder.customer_name}</strong>. Your paddle is set aside at the venue.
                 </p>
               </div>
 
@@ -418,7 +318,7 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
                 </span>
                 <div className="flex items-center justify-center gap-3">
                   <span className="text-2xl sm:text-3xl font-mono font-black text-neutral-900 dark:text-white tracking-wider">
-                    {completedOrder.orderCode}
+                    {completedOrder.reference_code}
                   </span>
                   <button
                     type="button"
@@ -445,25 +345,25 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
                 <div className="flex justify-between">
                   <span className="text-neutral-400 font-mono text-[11px]">Item</span>
                   <span className="font-semibold text-neutral-800 dark:text-neutral-200">
-                    {completedOrder.productName} ({completedOrder.quantity}x)
+                    {completedOrder.product_name} ({completedOrder.quantity}x)
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-neutral-400 font-mono text-[11px]">Estimated Due</span>
+                  <span className="text-neutral-400 font-mono text-[11px]">Due at pickup</span>
                   <span className="font-semibold text-neutral-800 dark:text-neutral-200">
-                    ₱{completedOrder.totalPricePHP.toLocaleString()}
+                    ₱{Number(completedOrder.total_price_php).toLocaleString()}
                   </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-neutral-400 font-mono text-[11px]">Order Status</span>
                   <span className="font-semibold text-[#4D7C0F] dark:text-[#A3E635]">
-                    {completedOrder.orderStatus}
+                    Pending pickup
                   </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-neutral-400 font-mono text-[11px]">Payment Status</span>
                   <span className="font-semibold text-neutral-800 dark:text-neutral-200">
-                    {completedOrder.paymentStatus} ({completedOrder.paymentMethod === 'VENUE_COUNTER' ? 'Pending (Pay upon collection)' : 'Paid (Simulated)'})
+                    Unpaid · pay at counter
                   </span>
                 </div>
                 <div className="flex justify-between">
@@ -476,7 +376,7 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
 
               {/* Pickup Note */}
               <div className="text-xs text-neutral-500 dark:text-neutral-400 max-w-md mx-auto leading-relaxed">
-                Pickup details will be confirmed with your order. Keep your reference code <code className="font-mono text-neutral-900 dark:text-white font-bold">{completedOrder.orderCode}</code> for identification.
+                Show your reference code <code className="font-mono text-neutral-900 dark:text-white font-bold">{completedOrder.reference_code}</code> at the front desk. You can also find this order under My Bookings.
               </div>
 
               {/* Action buttons */}

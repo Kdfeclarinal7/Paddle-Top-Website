@@ -1,8 +1,8 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Search, Sparkles, ShieldCheck, MapPin, RefreshCw, SlidersHorizontal, ArrowLeft } from 'lucide-react';
 import { BlurFade } from '../ui/MotionPrimitives';
-import { INITIAL_PADDLES } from '../../data/paddleProducts';
-import { PaddleProduct, PaddleOrder } from '../../types/paddle';
+import { PaddleProduct } from '../../types/paddle';
+import { fetchPublicPaddles } from '../../services/paddleService';
 import { PaddleCard } from './PaddleCard';
 import { PaddleDetailModal } from './PaddleDetailModal';
 import { PaddleOrderModal } from './PaddleOrderModal';
@@ -18,14 +18,13 @@ export const PaddlesPage: React.FC<PaddlesPageProps> = ({
   onNavigateHome,
   onNavigateBooking,
 }) => {
-  // Products source: Filter out any items with visible: false (e.g. prototype lab models)
-  const [products] = useState<PaddleProduct[]>(() =>
-    INITIAL_PADDLES.filter((p) => p.visible && p.stockStatus !== 'HIDDEN')
-  );
+  // Published catalog from the database (RLS hides drafts/archived products).
+  const [products, setProducts] = useState<PaddleProduct[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const [activeCategory, setActiveCategory] = useState<FilterCategory>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
 
   // Modal states
   const [selectedProductForDetail, setSelectedProductForDetail] = useState<PaddleProduct | null>(null);
@@ -61,12 +60,19 @@ export const PaddlesPage: React.FC<PaddlesPageProps> = ({
     });
   }, [products, activeCategory, searchQuery]);
 
-  const handleSimulateReload = () => {
+  const loadCatalog = useCallback(async () => {
     setIsLoading(true);
-    setTimeout(() => {
+    setLoadError(null);
+    try {
+      setProducts(await fetchPublicPaddles());
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Could not load the paddle catalog.');
+    } finally {
       setIsLoading(false);
-    }, 400);
-  };
+    }
+  }, []);
+
+  useEffect(() => { void loadCatalog(); }, [loadCatalog]);
 
   const handleOpenQuickOrder = (product: PaddleProduct) => {
     setSelectedProductForOrder({
@@ -118,7 +124,7 @@ export const PaddlesPage: React.FC<PaddlesPageProps> = ({
             <div className="relative z-10 max-w-3xl">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-[#84CC16]/15 text-[#A3E635] text-xs font-mono font-bold tracking-wider uppercase mb-4">
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>PADDLE TOP Equipment Showcase (Demo)</span>
+                <span>PADDLE TOP Pro Shop</span>
               </div>
 
               <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white leading-tight font-display">
@@ -126,14 +132,14 @@ export const PaddlesPage: React.FC<PaddlesPageProps> = ({
               </h1>
 
               <p className="mt-4 text-base sm:text-lg text-neutral-300 leading-relaxed max-w-2xl">
-                Explore paddle models and equipment concepts. All items, specifications, and pricing shown here are provisional demonstration data. Pickup details will be confirmed with your order.
+                Explore the paddles available at PADDLE TOP. Reserve online and pick up at the venue, paying at the counter.
               </p>
 
               {/* Venue Pickup Highlights (Zero-Pill, Unboxed) */}
               <div className="mt-6 pt-6 border-t border-white/10 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs text-neutral-300">
                 <div className="flex items-center gap-2">
                   <MapPin className="w-4 h-4 text-[#84CC16] shrink-0" />
-                  <span>Venue Pickup (Provisional)</span>
+                  <span>Venue Pickup</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-[#84CC16] shrink-0" />
@@ -141,7 +147,7 @@ export const PaddlesPage: React.FC<PaddlesPageProps> = ({
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-[#84CC16] shrink-0" />
-                  <span>Provisional pricing & sample inventory</span>
+                  <span>Pay at the counter on pickup</span>
                 </div>
               </div>
             </div>
@@ -252,7 +258,7 @@ export const PaddlesPage: React.FC<PaddlesPageProps> = ({
 
             <button
               type="button"
-              onClick={handleSimulateReload}
+              onClick={() => void loadCatalog()}
               title="Refresh catalog list"
               className="p-2 text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white border border-neutral-200 dark:border-white/10 rounded-xl hover:bg-neutral-100 dark:hover:bg-white/5 transition-colors cursor-pointer"
             >
@@ -277,6 +283,22 @@ export const PaddlesPage: React.FC<PaddlesPageProps> = ({
                 <div className="h-10 bg-neutral-200 dark:bg-white/5 rounded-xl pt-4" />
               </div>
             ))}
+          </div>
+        ) : loadError ? (
+          <div role="alert" className="py-12 text-center rounded-3xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/60 dark:bg-rose-950/10">
+            <p className="text-sm text-rose-700 dark:text-rose-300">{loadError}</p>
+            <button type="button" onClick={() => void loadCatalog()}
+              className="mt-4 px-4 py-2 text-xs font-bold text-[#0A1120] bg-[#84CC16] hover:bg-[#A3E635] rounded-xl cursor-pointer">
+              Try again
+            </button>
+          </div>
+        ) : products.length === 0 ? (
+          <div className="py-16 text-center rounded-3xl border border-dashed border-neutral-200 dark:border-white/10 bg-white/50 dark:bg-white/[0.02]">
+            <Sparkles className="w-10 h-10 mx-auto text-neutral-400 mb-3" />
+            <h3 className="text-lg font-bold text-neutral-900 dark:text-white">Paddle collection coming soon</h3>
+            <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400 max-w-sm mx-auto">
+              Our pro shop catalog is being prepared. Ask at the front desk about paddles available at the venue.
+            </p>
           </div>
         ) : filteredProducts.length === 0 ? (
           /* Empty State */
@@ -320,7 +342,7 @@ export const PaddlesPage: React.FC<PaddlesPageProps> = ({
               Want to test equipment during court play?
             </h4>
             <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-400 max-w-xl leading-relaxed">
-              Book any of our 4 courts. Demo equipment availability and pickup procedures will be confirmed upon arrival.
+              Book any of our 4 courts. Ask the front desk about trying a paddle during your session.
             </p>
           </div>
 
@@ -349,9 +371,7 @@ export const PaddlesPage: React.FC<PaddlesPageProps> = ({
           product={selectedProductForOrder.product}
           quantity={selectedProductForOrder.quantity}
           onClose={() => setSelectedProductForOrder(null)}
-          onOrderCompleted={(_order: PaddleOrder) => {
-            // Can be expanded if needed
-          }}
+          onOrderCompleted={() => void loadCatalog()}
           onNavigateHome={onNavigateHome}
         />
       )}

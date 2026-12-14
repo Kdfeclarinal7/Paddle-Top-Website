@@ -1,9 +1,14 @@
 import React from 'react';
-import { MapPin, Clock, Phone, MessageSquare, ExternalLink } from 'lucide-react';
-import { VENUE_INFO } from '../../data/mockData';
+import { MapPin, Clock, Phone, Mail, ExternalLink } from 'lucide-react';
+import { useVenueSettings, formatOperatingHours } from '../../services/venueService';
 import { BlurFade } from '../ui/MotionPrimitives';
 
 export const LocationContact: React.FC = () => {
+  const venue = useVenueSettings();
+  const hours = formatOperatingHours(venue);
+  const mapsUrl = venue?.venue_address
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(venue.venue_address)}`
+    : null;
   return (
     <section id="location" className="py-16 sm:py-24 bg-neutral-100/60 dark:bg-[#070D18] border-t border-neutral-200/80 dark:border-white/5 scroll-mt-20">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -34,15 +39,12 @@ export const LocationContact: React.FC = () => {
                         Venue Location
                       </h3>
                       <p className="text-xs sm:text-sm text-neutral-600 dark:text-neutral-300 mt-0.5">
-                        {VENUE_INFO.addressPlaceholder}
+                        {venue?.venue_address ?? 'Venue address to be announced.'}
                       </p>
-                      <span className="text-[11px] text-neutral-400 font-mono mt-1 block">
-                        (Exact venue address will be finalized upon official launch)
-                      </span>
                     </div>
                   </div>
 
-                  {/* Operating Hours (Provisional) */}
+                  {/* Operating Hours */}
                   <div className="flex items-start gap-3.5 p-4 rounded-xl bg-white dark:bg-[#0E172A] border border-neutral-200/80 dark:border-white/10">
                     <Clock className="w-5 h-5 text-[#84CC16] shrink-0 mt-0.5" />
                     <div>
@@ -50,50 +52,40 @@ export const LocationContact: React.FC = () => {
                         <h3 className="text-sm font-bold text-neutral-900 dark:text-white">
                           Operating Hours
                         </h3>
-                        <span className="text-[10px] font-mono uppercase bg-neutral-200 dark:bg-white/10 text-neutral-600 dark:text-neutral-300 px-1.5 py-0.5 rounded">
-                          Provisional
-                        </span>
                       </div>
                       <p className="text-xs sm:text-sm text-neutral-600 dark:text-neutral-300 mt-0.5">
-                        {VENUE_INFO.provisionalHours}
+                        {hours ?? 'Operating hours to be announced.'}
                       </p>
                       <span className="text-[11px] text-neutral-400 font-mono mt-1 block">
-                        Asia/Manila timezone · Subject to club adjustments
+                        Asia/Manila timezone
                       </span>
                     </div>
                   </div>
                 </div>
 
-                {/* Direct Connect Buttons */}
-                <div className="pt-2 flex flex-wrap gap-2.5">
-                  <a
-                    href={VENUE_INFO.contactChannels.messenger}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold text-[#0A1120] dark:text-white bg-neutral-200/80 dark:bg-white/10 hover:bg-[#84CC16] hover:text-[#0A1120] transition-colors"
-                  >
-                    <MessageSquare className="w-3.5 h-3.5" />
-                    <span>Messenger</span>
-                  </a>
-
-                  <a
-                    href={VENUE_INFO.contactChannels.facebook}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold text-[#0A1120] dark:text-white bg-neutral-200/80 dark:bg-white/10 hover:bg-[#84CC16] hover:text-[#0A1120] transition-colors"
-                  >
-                    <span>Facebook</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
-
-                  <a
-                    href={`tel:${VENUE_INFO.contactChannels.phone}`}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold text-[#0A1120] dark:text-white bg-neutral-200/80 dark:bg-white/10 hover:bg-[#84CC16] hover:text-[#0A1120] transition-colors"
-                  >
-                    <Phone className="w-3.5 h-3.5" />
-                    <span>Call Venue</span>
-                  </a>
-                </div>
+                {/* Direct Connect Buttons: only owner-configured channels */}
+                {(venue?.venue_phone || venue?.venue_email) && (
+                  <div className="pt-2 flex flex-wrap gap-2.5">
+                    {venue?.venue_phone && (
+                      <a
+                        href={`tel:${venue.venue_phone.replace(/[^+\d]/g, '')}`}
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold text-[#0A1120] dark:text-white bg-neutral-200/80 dark:bg-white/10 hover:bg-[#84CC16] hover:text-[#0A1120] transition-colors"
+                      >
+                        <Phone className="w-3.5 h-3.5" />
+                        <span>Call {venue.venue_phone}</span>
+                      </a>
+                    )}
+                    {venue?.venue_email && (
+                      <a
+                        href={`mailto:${venue.venue_email}`}
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold text-[#0A1120] dark:text-white bg-neutral-200/80 dark:bg-white/10 hover:bg-[#84CC16] hover:text-[#0A1120] transition-colors"
+                      >
+                        <Mail className="w-3.5 h-3.5" />
+                        <span>Email us</span>
+                      </a>
+                    )}
+                  </div>
+                )}
               </div>
             </BlurFade>
           </div>
@@ -130,20 +122,22 @@ export const LocationContact: React.FC = () => {
                 <div className="relative z-10 bg-[#0A1120]/85 backdrop-blur-md border border-white/20 p-5 rounded-2xl max-w-sm mx-auto text-white shadow-xl">
                   <MapPin className="w-6 h-6 text-[#84CC16] mx-auto mb-2" />
                   <h4 className="font-bold text-base font-display">
-                    PADDLE TOP Pickleball Facility
+                    {venue?.venue_name ?? 'PADDLE TOP'}
                   </h4>
                   <p className="text-xs text-neutral-300 mt-1">
-                    Philippines · Single Dedicated Venue
+                    {venue?.venue_address ?? 'Philippines · Single Dedicated Venue'}
                   </p>
-                  <a
-                    href={VENUE_INFO.contactChannels.mapsUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold text-[#0A1120] bg-[#84CC16] hover:bg-[#A3E635] transition-colors"
-                  >
-                    <span>Open in Google Maps</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
+                  {mapsUrl && (
+                    <a
+                      href={mapsUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold text-[#0A1120] bg-[#84CC16] hover:bg-[#A3E635] transition-colors"
+                    >
+                      <span>Open in Google Maps</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  )}
                 </div>
               </div>
             </BlurFade>

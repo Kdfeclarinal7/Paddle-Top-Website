@@ -1,12 +1,13 @@
 import React from 'react';
 import { Logo } from '../brand/Logo';
-import { VENUE_INFO } from '../../data/mockData';
+import { useVenueSettings, formatOperatingHours } from '../../services/venueService';
 
 interface FooterProps {
   // Public footer has no admin entry links
 }
 
 export const Footer: React.FC<FooterProps> = () => {
+  const hours = formatOperatingHours(useVenueSettings());
   return (
     <footer className="dark bg-neutral-900 dark:bg-[#050A14] text-neutral-400 py-12 sm:py-16 border-t border-neutral-800 dark:border-white/5">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -45,19 +46,19 @@ export const Footer: React.FC<FooterProps> = () => {
               <li>
                 <a href="/#location" className="hover:text-[#A3E635] transition-colors">Location & Contact</a>
               </li>
+              <li>
+                <a href="/policies" className="hover:text-[#A3E635] transition-colors">Policies & Privacy</a>
+              </li>
             </ul>
           </div>
 
           {/* Operating Info */}
           <div className="space-y-3">
             <h4 className="text-xs font-mono font-bold tracking-widest uppercase text-white">
-              Club Hours (Provisional)
+              Club Hours
             </h4>
             <p className="text-sm text-neutral-300">
-              {VENUE_INFO.provisionalHours}
-            </p>
-            <p className="text-xs text-neutral-500">
-              Hours configurable by venue administration.
+              {hours ?? 'To be announced'}
             </p>
             <div className="pt-2 text-xs text-neutral-400">
               <span>Timezone: </span>

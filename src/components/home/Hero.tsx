@@ -94,7 +94,7 @@ export const Hero: React.FC<HeroProps> = ({ onBookCourt, onExploreCourts }) => {
             <span aria-hidden="true">·</span>
             <span>Single Venue</span>
             <span aria-hidden="true">·</span>
-            <span>10-Min Temporary Hold</span>
+            <span>Slot Held While You Pay</span>
           </motion.div>
         </div>
 

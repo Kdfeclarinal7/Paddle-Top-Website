@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Clock, CircleCheckBig, TriangleAlert, X } from 'lucide-react';
 import { AdminPaymentMethod } from '../../../types/admin';
-import { adminService, formatCurrencyPHP } from '../../../services/adminService';
+import { adminService, formatCurrencyPHP, manilaDate, manilaInstant, manilaTime, formatTimeDisplay, overlaps, PAYMENT_METHOD_LABELS, useAsync } from '../../../services/adminService';
 
 interface ExtendSessionModalProps {
   isOpen: boolean;
@@ -17,37 +17,60 @@ export const ExtendSessionModal: React.FC<ExtendSessionModalProps> = ({
   reservationId
 }) => {
   const [hoursToAdd, setHoursToAdd] = useState<number>(1);
-  const [paymentMethod, setPaymentMethod] = useState<AdminPaymentMethod>('CASH');
+  const [paymentMethod, setPaymentMethod] = useState<AdminPaymentMethod | null>('cash');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const reservation = adminService.getReservations().find(r => r.id === reservationId);
+  const { data, error: loadError } = useAsync(async () => {
+    const reservation = await adminService.getReservation(reservationId);
+    const [settings, sameDay, closures] = await Promise.all([
+      adminService.getSettings(),
+      adminService.getReservations(reservation.date),
+      adminService.getClosures(),
+    ]);
+    return { reservation, settings, sameDay, closures };
+  }, [reservationId]);
+  const reservation = data?.reservation;
 
-  // Check availability
-  const check = reservation
-    ? adminService.checkExtensionAvailability(reservationId, hoursToAdd)
-    : { available: false, reason: 'Reservation not found' };
+  // Client-side preview only; admin_extend_reservation re-checks everything under a court lock.
+  const check = (() => {
+    if (!data || !reservation) return { available: false, reason: loadError ?? 'Loading reservation…' };
+    const newEnd = new Date(Date.parse(reservation.endsAt) + hoursToAdd * 3600000).toISOString();
+    const closing = data.settings.operatingHoursEnd;
+    if (closing && newEnd > manilaInstant(manilaDate(reservation.startsAt), closing)) {
+      return { available: false, reason: `Extension would run past closing time (${formatTimeDisplay(closing)}).` };
+    }
+    const clash = data.sameDay.find((r) => r.id !== reservation.id && r.courtId === reservation.courtId
+      && r.status !== 'cancelled' && r.status !== 'no_show' && overlaps(r.startsAt, r.endsAt, reservation.endsAt, newEnd));
+    if (clash) return { available: false, reason: `Next booking (${clash.referenceCode}) starts at ${clash.startTime}.` };
+    const closure = data.closures.find((c) => c.active && (c.scope === 'all_courts' || c.courtId === reservation.courtId)
+      && overlaps(c.startsAt, c.endsAt, reservation.endsAt, newEnd));
+    if (closure) return { available: false, reason: `Court is closed for ${closure.reason} during that time.` };
+    return {
+      available: true,
+      nextEndTime: formatTimeDisplay(manilaTime(newEnd)),
+      extraCostPHP: reservation.hours > 0 ? (reservation.amountPaidPHP / reservation.hours) * hoursToAdd : 0,
+    };
+  })();
 
   useEffect(() => {
     setErrorMsg(null);
   }, [hoursToAdd, reservationId]);
 
-  if (!isOpen || !reservation) return null;
+  if (!isOpen) return null;
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     setErrorMsg(null);
     setIsSubmitting(true);
-
-    const res = adminService.extendSession(reservationId, hoursToAdd, paymentMethod);
-    setIsSubmitting(false);
-
-    if (!res.success) {
-      setErrorMsg(res.error || 'Failed to extend session.');
-      return;
+    try {
+      await adminService.extendSession(reservationId, hoursToAdd, paymentMethod);
+      onSuccess();
+      onClose();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to extend session.');
+    } finally {
+      setIsSubmitting(false);
     }
-
-    onSuccess();
-    onClose();
   };
 
   return (
@@ -77,7 +100,7 @@ export const ExtendSessionModal: React.FC<ExtendSessionModalProps> = ({
 
         <div className="p-6 space-y-4">
           {/* Current Session Summary */}
-          <div className="p-4 rounded-xl bg-neutral-100 dark:bg-white/[0.04] border border-neutral-200 dark:border-white/5 space-y-2">
+          {reservation && <div className="p-4 rounded-xl bg-neutral-100 dark:bg-white/[0.04] border border-neutral-200 dark:border-white/5 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-mono font-bold text-[#84CC16] uppercase">
                 {reservation.courtName}
@@ -92,7 +115,7 @@ export const ExtendSessionModal: React.FC<ExtendSessionModalProps> = ({
             <div className="text-xs text-neutral-500 dark:text-neutral-400">
               Current slot: <span className="font-mono text-neutral-700 dark:text-neutral-300 font-medium">{reservation.displayTimeWindow}</span> ({reservation.hours} hrs)
             </div>
-          </div>
+          </div>}
 
           {/* Duration Selector */}
           <div>
@@ -128,7 +151,7 @@ export const ExtendSessionModal: React.FC<ExtendSessionModalProps> = ({
                 New End Time: <span className="font-mono font-bold">{check.nextEndTime}</span>
               </div>
               <div>
-                Additional Fee: <span className="font-mono font-bold">{formatCurrencyPHP(check.extraCostPHP || 0)}</span>
+                Additional Fee (est.): <span className="font-mono font-bold">{formatCurrencyPHP(check.extraCostPHP || 0)}</span>
               </div>
             </div>
           ) : (
@@ -157,14 +180,14 @@ export const ExtendSessionModal: React.FC<ExtendSessionModalProps> = ({
               </label>
               <div className="grid grid-cols-3 gap-2">
                 {[
-                  { id: 'CASH', label: '💵 Cash' },
-                  { id: 'GCASH', label: '📱 GCash' },
-                  { id: 'CARD', label: '💳 Card' }
+                  ...(['cash', 'gcash', 'card', 'bank_transfer', 'other'] as AdminPaymentMethod[]).map((id) => ({ id, label: PAYMENT_METHOD_LABELS[id] })),
+                  { id: null, label: 'Not yet paid' }
                 ].map(p => (
                   <button
                     type="button"
-                    key={p.id}
-                    onClick={() => setPaymentMethod(p.id as AdminPaymentMethod)}
+                    key={p.id ?? 'unpaid'}
+                    aria-pressed={paymentMethod === p.id}
+                    onClick={() => setPaymentMethod(p.id)}
                     className={`py-2 px-2 rounded-xl border text-xs font-medium text-center transition-all ${
                       paymentMethod === p.id
                         ? 'border-[#84CC16] bg-[#84CC16]/10 text-neutral-900 dark:text-white font-semibold'

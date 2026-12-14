@@ -1,6 +1,6 @@
 import React from 'react';
 import { ArrowUpRight } from 'lucide-react';
-import { COURTS } from '../../data/mockData';
+import { COURTS } from '../../data/courts';
 import { CourtVisual } from '../../assets/CourtImages';
 import { BlurFade, AnimatedGroup } from '../ui/MotionPrimitives';
 

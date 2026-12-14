@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Ban, Plus, CircleCheckBig, X } from 'lucide-react';
-import { CourtClosure } from '../../../types/admin';
-import { adminService, formatTimeDisplay } from '../../../services/adminService';
+import { adminService, formatTimeDisplay, useAsync } from '../../../services/adminService';
+import { AdminLoading, AdminNotice } from '../AdminStates';
 import { ClosureModal } from '../modals/ClosureModal';
 
 interface AdminClosuresViewProps {
@@ -9,24 +9,32 @@ interface AdminClosuresViewProps {
 }
 
 export const AdminClosuresView: React.FC<AdminClosuresViewProps> = ({ onRefreshAll }) => {
-  const [closures, setClosures] = useState<CourtClosure[]>(() => adminService.getClosures());
+  const { data, loading, error, reload } = useAsync(() => adminService.getClosures(), []);
   const [showAddModal, setShowAddModal] = useState<boolean>(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const refresh = () => {
-    setClosures(adminService.getClosures());
+    reload();
     onRefreshAll();
   };
 
-  const handleReopen = (closureId: string) => {
-    adminService.reopenCourt(closureId);
-    setToastMsg('Court has been reopened and returned to availability rotation.');
-    setTimeout(() => setToastMsg(null), 4000);
-    refresh();
+  const handleReopen = async (closureId: string) => {
+    setActionError(null);
+    try {
+      await adminService.reopenCourt(closureId);
+      setToastMsg('Closure ended. The court is back in the booking rotation.');
+      setTimeout(() => setToastMsg(null), 4000);
+      refresh();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not end the closure.');
+    }
   };
 
-  const activeClosures = closures.filter(c => c.active);
-  const pastClosures = closures.filter(c => !c.active);
+  const closures = data ?? [];
+  const nowIso = new Date().toISOString();
+  const activeClosures = closures.filter(c => c.active && c.endsAt > nowIso);
+  const pastClosures = closures.filter(c => !(c.active && c.endsAt > nowIso));
 
   return (
     <div className="space-y-6">
@@ -53,6 +61,10 @@ export const AdminClosuresView: React.FC<AdminClosuresViewProps> = ({ onRefreshA
           <span>Add Court Closure</span>
         </button>
       </div>
+
+      {error && <AdminNotice tone="error" onRetry={reload}>{error}</AdminNotice>}
+      {actionError && <AdminNotice tone="error">{actionError}</AdminNotice>}
+      {loading && !data && <AdminLoading label="Loading closures…" />}
 
       {toastMsg && (
         <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/40 text-emerald-800 dark:text-emerald-300 text-xs font-semibold flex items-center justify-between">
@@ -153,7 +165,7 @@ export const AdminClosuresView: React.FC<AdminClosuresViewProps> = ({ onRefreshA
         <ClosureModal
           isOpen={showAddModal}
           onClose={() => setShowAddModal(false)}
-          onSuccess={(_c, count) => {
+          onSuccess={(count) => {
             setShowAddModal(false);
             if (count > 0) {
               setToastMsg(`Closure active. Notice: ${count} existing booking(s) overlap with this window.`);

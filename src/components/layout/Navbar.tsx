@@ -10,6 +10,7 @@ interface NavbarProps {
   onNavigateBooking?: (courtId?: string) => void;
   onNavigatePaddles?: () => void;
   onNavigateSection?: (sectionId: string) => void;
+  onNavigateAccount?: () => void;
   currentPath?: string;
 }
 
@@ -18,6 +19,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onNavigateBooking,
   onNavigatePaddles,
   onNavigateSection,
+  onNavigateAccount,
   currentPath = '/',
 }) => {
   const { theme, toggleTheme } = useTheme();
@@ -128,7 +130,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             {/* Zone 3: Primary Actions (Theme Toggle + Athletic Lime CTA) */}
             <div className="flex items-center gap-3 sm:gap-4">
-              <AccountMenu />
+              <AccountMenu onNavigateAccount={onNavigateAccount} />
 
               {/* Theme Toggle */}
               <button

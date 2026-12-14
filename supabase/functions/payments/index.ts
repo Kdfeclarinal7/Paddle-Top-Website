@@ -27,7 +27,7 @@ async function ownCheckout(userId: string, checkoutId: string) {
 
 async function checkoutJson(checkoutId: string) {
   const res = await admin.from('payment_checkouts')
-    .select('id, status, reconciliation_reason, checkout_url, reservation_id, amount_php, court_reservations(reference_code)')
+    .select('id, status, reconciliation_reason, checkout_url, reservation_id, amount_php, court_reservations(reference_code, starts_at, ends_at, total_price_php, courts(name))')
     .eq('id', checkoutId).single();
   return res.data;
 }

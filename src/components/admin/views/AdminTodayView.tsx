@@ -1,8 +1,12 @@
 import React, { useState } from 'react';
 import { UserPlus, Ban, RefreshCw, Plus, CircleCheckBig } from 'lucide-react';
 import { CourtId } from '../../../types';
-import { CourtStatusCardData, AdminReservation } from '../../../types/admin';
-import { adminService, formatCurrencyPHP, formatTimeDisplay } from '../../../services/adminService';
+import { AdminReservation } from '../../../types/admin';
+import {
+  adminService, formatCurrencyPHP, formatTimeDisplay, useAsync, getTodayDateString,
+  computeCourtsStatus, computeHourlySchedule,
+} from '../../../services/adminService';
+import { AdminNotice, AdminLoading } from '../AdminStates';
 import { WalkInModal } from '../modals/WalkInModal';
 import { ExtendSessionModal } from '../modals/ExtendSessionModal';
 import { ClosureModal } from '../modals/ClosureModal';
@@ -13,8 +17,21 @@ interface AdminTodayViewProps {
 }
 
 export const AdminTodayView: React.FC<AdminTodayViewProps> = ({ onRefreshAll }) => {
-  const [courts, setCourts] = useState<CourtStatusCardData[]>(() => adminService.getCourtsStatusToday());
-  const [scheduleData, setScheduleData] = useState(() => adminService.getHourlyScheduleToday());
+  const today = getTodayDateString();
+  const { data, loading, error, reload } = useAsync(async () => {
+    const [reservations, closures, settings, transactions] = await Promise.all([
+      adminService.getReservations(today), adminService.getClosures(),
+      adminService.getSettings(), adminService.getTransactions(today, today),
+    ]);
+    return {
+      settings, reservations,
+      courts: computeCourtsStatus(reservations, closures),
+      scheduleData: computeHourlySchedule(today, settings, reservations, closures),
+      paidToday: transactions.filter((t) => t.paymentStatus === 'paid').reduce((sum, t) => sum + t.amountPHP, 0),
+      pendingToday: transactions.filter((t) => t.paymentStatus === 'pending').reduce((sum, t) => sum + t.amountPHP, 0),
+    };
+  }, [today]);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Modal states
   const [walkInCourtId, setWalkInCourtId] = useState<CourtId | null>(null);
@@ -23,20 +40,27 @@ export const AdminTodayView: React.FC<AdminTodayViewProps> = ({ onRefreshAll }) 
   const [selectedRes, setSelectedRes] = useState<AdminReservation | null>(null);
 
   const refresh = () => {
-    setCourts(adminService.getCourtsStatusToday());
-    setScheduleData(adminService.getHourlyScheduleToday());
+    reload();
     onRefreshAll();
   };
 
-  const handleReopen = (closureId: string) => {
-    adminService.reopenCourt(closureId);
-    refresh();
+  const runAction = async (action: () => Promise<unknown>) => {
+    setActionError(null);
+    try {
+      await action();
+      refresh();
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : 'Action failed.');
+    }
   };
+  const handleReopen = (closureId: string) => void runAction(() => adminService.reopenCourt(closureId));
+  const handleQuickComplete = (reservationId: string) =>
+    void runAction(() => adminService.updateReservationStatus(reservationId, 'completed'));
 
-  const handleQuickComplete = (reservationId: string) => {
-    adminService.updateReservationStatus(reservationId, 'completed');
-    refresh();
-  };
+  if (loading && !data) return <AdminLoading label="Loading today's operations…" />;
+  if (error || !data) return <AdminNotice tone="error" onRetry={refresh}>{error ?? 'Could not load today.'}</AdminNotice>;
+  const { courts, scheduleData, settings, reservations, paidToday, pendingToday } = data;
+  const liveToday = reservations.filter((r) => r.status !== 'cancelled' && r.status !== 'no_show');
 
   return (
     <div className="space-y-8">
@@ -49,11 +73,11 @@ export const AdminTodayView: React.FC<AdminTodayViewProps> = ({ onRefreshAll }) 
               Today's Court Operations
             </h2>
             <span className="text-xs font-mono px-2 py-0.5 rounded bg-neutral-100 dark:bg-white/5 text-neutral-600 dark:text-neutral-400">
-              4 Courts Operating
+              {courts.filter((c) => c.status !== 'closed').length}/4 Courts Open
             </span>
           </div>
           <p className="text-xs sm:text-sm text-neutral-500 dark:text-neutral-400 mt-1">
-            Current demo court occupancy, session timelines, and walk-in registration (updates immediately in frontend)
+            Live court occupancy, today's timeline and walk-in registration.
           </p>
         </div>
 
@@ -83,6 +107,29 @@ export const AdminTodayView: React.FC<AdminTodayViewProps> = ({ onRefreshAll }) 
             <RefreshCw size={16} strokeWidth={1.75} />
           </button>
         </div>
+      </div>
+
+      {actionError && <AdminNotice tone="error">{actionError}</AdminNotice>}
+
+      {!settings.operatingHoursStart || settings.courtHourlyRatePHP === null ? (
+        <AdminNotice tone="warning">
+          Venue setup incomplete: set operating hours and the hourly court rate in Settings.
+          Online booking and walk-ins stay disabled until then.
+        </AdminNotice>
+      ) : null}
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3" aria-label="Today's totals">
+        {[
+          ['Bookings today', String(liveToday.length)],
+          ['Booked hours', String(liveToday.reduce((s, r) => s + r.hours, 0))],
+          ['Collected today', formatCurrencyPHP(paidToday)],
+          ['Awaiting payment', formatCurrencyPHP(pendingToday)],
+        ].map(([label, value]) => (
+          <div key={label} className="p-4 rounded-2xl bg-white dark:bg-[#0A1220] border border-neutral-200 dark:border-white/5">
+            <div className="text-[11px] uppercase tracking-wider font-semibold text-neutral-400">{label}</div>
+            <div className="mt-1 text-xl font-extrabold font-mono text-neutral-900 dark:text-white">{value}</div>
+          </div>
+        ))}
       </div>
 
       {/* 4 Court Real-Time Cards Grid */}
@@ -286,7 +333,9 @@ export const AdminTodayView: React.FC<AdminTodayViewProps> = ({ onRefreshAll }) 
               Today's Master Court Timeline
             </h3>
             <p className="text-xs text-neutral-500 dark:text-neutral-400">
-              Hourly layout from 06:00 to 23:00 across all 4 courts
+              {scheduleData.hours.length
+                ? `Hourly layout from ${formatTimeDisplay(scheduleData.hours[0])} across all 4 courts`
+                : 'Set operating hours in Settings to see the timeline'}
             </p>
           </div>
 
@@ -314,7 +363,7 @@ export const AdminTodayView: React.FC<AdminTodayViewProps> = ({ onRefreshAll }) 
                 <div className="w-24 shrink-0 font-bold text-sm text-neutral-900 dark:text-white">
                   {court.courtName}
                 </div>
-                <div className="flex-1 grid grid-cols-17 gap-1">
+                <div className="flex-1 grid gap-1" style={{ gridTemplateColumns: `repeat(${Math.max(1, scheduleData.hours.length)}, minmax(0, 1fr))` }}>
                   {court.blocks.map((block) => {
                     const isWalkIn = block.status === 'walk_in';
                     const isOnline = block.status === 'booked_online';

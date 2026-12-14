@@ -12,8 +12,8 @@ export const HowItWorks: React.FC = () => {
     },
     {
       num: '02',
-      title: 'Sign In & Lock 10-Min Hold',
-      desc: 'Sign in before checkout. Your entire continuous session is locked with a 10-minute hold to guarantee your spot.',
+      title: 'Sign In & Hold Your Slot',
+      desc: 'Sign in before checkout. Your continuous session is held for a few minutes while you complete checkout.',
       icon: ShieldCheck,
     },
     {

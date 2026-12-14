@@ -251,3 +251,65 @@ export async function releaseBookingHold(holdId: string): Promise<'released' | '
   if (error) throw new Error(error.message);
   return data?.status as 'released' | 'expired' | 'not_found';
 }
+
+// ---------------------------------------------------------------- payments
+
+export interface CheckoutResult {
+  id: string;
+  status: 'open' | 'paid' | 'expired' | 'needs_reconciliation';
+  reconciliation_reason: string | null;
+  checkout_url: string | null;
+  reservation_id: string | null;
+  amount_php: number | string;
+  court_reservations: {
+    reference_code: string; starts_at: string; ends_at: string;
+    total_price_php: number | string; courts: { name: string } | null;
+  } | null;
+}
+
+async function callPayments(body: Record<string, string>): Promise<CheckoutResult> {
+  if (!supabase) throw new Error('Online payment is not configured yet.');
+  const { data, error } = await supabase.functions.invoke('payments', { body });
+  if (error) {
+    // FunctionsHttpError carries the function's JSON { error } in its response.
+    const detail = await (error as { context?: Response }).context?.json?.().catch(() => null);
+    throw new Error(detail?.error ?? 'Payment service is unavailable. Please try again.');
+  }
+  return data as CheckoutResult;
+}
+
+export const startCheckout = (holdId: string) => callPayments({ action: 'start', hold_id: holdId });
+export const getCheckoutStatus = (checkoutId: string) => callPayments({ action: 'status', checkout_id: checkoutId });
+export const cancelCheckout = (checkoutId: string) => callPayments({ action: 'cancel', checkout_id: checkoutId });
+
+export async function getHoldCheckout(holdId: string): Promise<{ id: string; status: string; checkout_url: string | null } | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase.from('payment_checkouts')
+    .select('id, status, checkout_url').eq('hold_id', holdId).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+// ---------------------------------------------------------------- customer history
+
+export interface MyReservation {
+  id: string;
+  reference_code: string;
+  starts_at: string;
+  ends_at: string;
+  status: 'confirmed' | 'active' | 'completed' | 'no_show' | 'cancelled';
+  payment_status: 'pending' | 'paid' | 'failed' | 'refunded';
+  total_price_php: number | string;
+  courts: { name: string } | null;
+}
+
+// Filter explicitly: owners can read every row through RLS.
+export async function fetchMyReservations(userId: string): Promise<MyReservation[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase.from('court_reservations')
+    .select('id, reference_code, starts_at, ends_at, status, payment_status, total_price_php, courts(name)')
+    .eq('customer_user_id', userId)
+    .order('starts_at', { ascending: false }).limit(100);
+  if (error) throw new Error(error.message);
+  return (data ?? []) as unknown as MyReservation[];
+}

@@ -57,7 +57,11 @@ export const PaddleCard: React.FC<PaddleCardProps> = ({
           onClick={() => onViewDetails(product)}
           className="cursor-pointer py-2 flex items-center justify-center transition-transform duration-300 group-hover:scale-[1.02]"
         >
-          <PaddleGraphic product={product} size="md" />
+          {product.imageUrl ? (
+            <img src={product.imageUrl} alt={product.name} loading="lazy" className="max-h-64 w-full object-contain" />
+          ) : (
+            <PaddleGraphic product={product} size="md" />
+          )}
         </div>
 
         {/* Name and Tagline */}
@@ -102,11 +106,11 @@ export const PaddleCard: React.FC<PaddleCardProps> = ({
               Estimated Price
             </span>
             <span className="text-xl sm:text-2xl font-black text-neutral-900 dark:text-white tracking-tight">
-              ₱{product.pricePHP.toLocaleString()}
+              ₱{(product.pricePHP ?? 0).toLocaleString()}
             </span>
           </div>
           <span className="text-[11px] text-neutral-400 dark:text-neutral-500 font-mono">
-            Provisional PHP
+            PHP
           </span>
         </div>
 

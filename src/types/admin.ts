@@ -47,7 +47,8 @@ export interface CourtStatusCardData {
 }
 
 export type ReservationStatus = 'confirmed' | 'active' | 'completed' | 'no_show' | 'cancelled';
-export type AdminPaymentMethod = 'CASH' | 'GCASH' | 'CARD' | 'MOCK_ONLINE';
+// Manually recorded desk payment methods (matches private.valid_manual_method).
+export type AdminPaymentMethod = 'cash' | 'gcash' | 'card' | 'bank_transfer' | 'other';
 
 export interface AdminReservation {
   id: string;
@@ -61,18 +62,22 @@ export interface AdminReservation {
   hours: number;
   customerName: string;
   customerEmail?: string;
-  customerPhone: string;
+  customerPhone?: string;
   playerType: 'online' | 'walk-in';
-  amountPaidPHP: number;
-  paymentMethod: AdminPaymentMethod;
-  paymentStatus: 'paid' | 'pending' | 'refunded';
+  amountPaidPHP: number; // total price of the reservation (see paymentStatus)
+  paymentMethod: string | null;
+  paymentStatus: 'paid' | 'pending' | 'refunded' | 'failed';
+  pendingTransactionIds: string[];
   status: ReservationStatus;
   notes?: string;
   createdAt: string;
+  startsAt: string;
+  endsAt: string;
 }
 
 export type ClosureScope = 'single_court' | 'all_courts';
-export type ClosureReason = 'Maintenance' | 'Rain / Weather' | 'Private Event' | 'Staff / Cleaning' | 'Other';
+export type ClosureReason = string;
+export const CLOSURE_REASONS = ['Maintenance', 'Rain / Weather', 'Private Event', 'Staff / Cleaning', 'Other'];
 
 export interface CourtClosure {
   id: string;
@@ -87,6 +92,8 @@ export interface CourtClosure {
   endTime: string; // "23:00"
   active: boolean;
   createdAt: string;
+  startsAt: string;
+  endsAt: string;
 }
 
 export type TransactionType = 'court_booking' | 'walk_in' | 'court_extension' | 'paddle_sale';
@@ -100,24 +107,25 @@ export interface AdminTransaction {
   customerName: string;
   customerPhone?: string;
   amountPHP: number;
-  paymentMethod: AdminPaymentMethod | 'GCASH_MOCK' | 'CARD_MOCK' | 'VENUE_COUNTER';
-  paymentStatus: 'paid' | 'pending' | 'refunded';
+  paymentMethod: string | null;
+  paymentStatus: 'paid' | 'pending' | 'refunded' | 'failed';
   timestamp: string; // ISO date string
   relatedReference?: string; // Court booking reference or Paddle Order code
 }
 
+// Owner-editable venue settings. NULL means "not configured yet".
 export interface AdminVenueSettings {
-  courtHourlyRatePHP: number;
-  operatingHoursStart: string; // "06:00"
-  operatingHoursEnd: string; // "23:00"
-  minLeadTimeHours: number;
-  maxBookingDaysAhead: number;
-  holdDurationMinutes: number;
+  courtHourlyRatePHP: number | null;
+  operatingHoursStart: string | null; // "06:00"
+  operatingHoursEnd: string | null; // "23:00"
+  minLeadMinutes: number | null;
+  maxBookingDaysAhead: number | null;
+  holdDurationMinutes: number | null;
   venueName: string;
   venueAddress: string;
   venuePhone: string;
   venueEmail: string;
-  rainPolicyNote: string;
+  policyText: string;
   autoMarkCompleted: boolean;
 }
 

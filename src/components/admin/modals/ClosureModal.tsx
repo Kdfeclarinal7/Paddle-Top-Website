@@ -1,13 +1,16 @@
 import React, { useState, useMemo } from 'react';
 import { Ban, TriangleAlert, CircleCheckBig, X } from 'lucide-react';
 import { CourtId } from '../../../types';
-import { ClosureScope, ClosureReason, CourtClosure, AdminReservation } from '../../../types/admin';
-import { adminService, getTodayDateString, formatTimeDisplay } from '../../../services/adminService';
+import { ClosureScope, ClosureReason, AdminReservation } from '../../../types/admin';
+import { adminService, getTodayDateString, formatTimeDisplay, findReservationsOverlappingClosure, manilaInstant, useAsync } from '../../../services/adminService';
+
+const hourOptions = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, i) => `${String(from + i).padStart(2, '0')}:00`);
 
 interface ClosureModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess: (closure: CourtClosure, affectedCount: number) => void;
+  onSuccess: (affectedCount: number) => void;
   initialCourtId?: CourtId;
 }
 
@@ -26,58 +29,56 @@ export const ClosureModal: React.FC<ClosureModalProps> = ({
   const [endDate, setEndDate] = useState<string>(getTodayDateString());
   const [endTime, setEndTime] = useState<string>('18:00');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
-  // Compute affected reservations dynamically in real-time
+  // Closure window as UTC instants; "24:00" means midnight at the end of the day.
+  const startsAt = startDate ? manilaInstant(startDate, startTime) : '';
+  const endsAt = !endDate ? '' : endTime === '24:00'
+    ? new Date(Date.parse(manilaInstant(endDate, '00:00')) + 86400000).toISOString()
+    : manilaInstant(endDate, endTime);
+
+  const { data: dayReservations } = useAsync(
+    () => (startDate ? adminService.getReservations(startDate) : Promise.resolve([])), [startDate]);
+
+  // Preview of bookings the closure would overlap; the server returns the authoritative list.
   const affectedReservations = useMemo<AdminReservation[]>(() => {
-    if (!startDate || !endDate || !startTime || !endTime) return [];
-    const courtName = scope === 'all_courts' ? 'All Courts (Facility)' : `Court ${courtId.replace('court-', '')}`;
-    const hypothetical: CourtClosure = {
-      id: 'preview',
-      scope,
-      courtId: scope === 'single_court' ? courtId : undefined,
-      courtName,
-      reason,
-      customNote,
-      startDate,
-      startTime,
-      endDate,
-      endTime,
-      active: true,
-      createdAt: ''
-    };
-    return adminService.findReservationsOverlappingClosure(hypothetical);
-  }, [scope, courtId, reason, customNote, startDate, startTime, endDate, endTime]);
+    if (!startsAt || !endsAt || endsAt <= startsAt) return [];
+    return findReservationsOverlappingClosure(
+      { scope, courtId: scope === 'single_court' ? courtId : undefined, startsAt, endsAt }, dayReservations ?? []);
+  }, [scope, courtId, startsAt, endsAt, dayReservations]);
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
 
-    const startH = parseInt(startTime.split(':')[0], 10);
-    const endH = parseInt(endTime.split(':')[0], 10);
-
-    if (startDate === endDate && startH >= endH) {
+    if (!startsAt || endsAt <= startsAt) {
       setErrorMsg('End time must be later than start time.');
       return;
     }
+    if (reason === 'Other' && !customNote.trim()) {
+      setErrorMsg('Describe the reason for the closure.');
+      return;
+    }
 
-    const courtName = scope === 'all_courts' ? 'All Courts (Facility)' : `Court ${courtId.replace('court-', '')}`;
-
-    const res = adminService.addClosure({
-      scope,
-      courtId: scope === 'single_court' ? courtId : undefined,
-      courtName,
-      reason,
-      customNote: customNote.trim() || undefined,
-      startDate,
-      startTime,
-      endDate,
-      endTime
-    });
-
-    onSuccess(res.closure, res.affectedReservations.length);
-    onClose();
+    setSaving(true);
+    try {
+      const res = await adminService.addClosure({
+        scope,
+        courtId: scope === 'single_court' ? courtId : undefined,
+        startsAt,
+        endsAt,
+        reason,
+        note: customNote.trim() || undefined,
+      });
+      onSuccess(res.conflicts?.length ?? 0);
+      onClose();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to add closure.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -209,27 +210,23 @@ export const ClosureModal: React.FC<ClosureModalProps> = ({
               </label>
               <div className="flex items-center gap-1.5">
                 <select
+                  aria-label="Closure start time"
                   value={startTime}
                   onChange={(e) => setStartTime(e.target.value)}
                   className="w-1/2 px-2 py-2 rounded-xl border border-neutral-300 dark:border-white/10 bg-white dark:bg-[#070D18] text-xs text-neutral-900 dark:text-white"
                 >
-                  {Array.from({ length: 17 }).map((_, i) => {
-                    const h = i + 6;
-                    const val = `${String(h).padStart(2, '0')}:00`;
-                    return <option key={val} value={val}>{formatTimeDisplay(val)}</option>;
-                  })}
+                  {hourOptions(0, 23).map((val) => <option key={val} value={val}>{formatTimeDisplay(val)}</option>)}
                 </select>
                 <span className="text-xs text-neutral-400">to</span>
                 <select
+                  aria-label="Closure end time"
                   value={endTime}
                   onChange={(e) => setEndTime(e.target.value)}
                   className="w-1/2 px-2 py-2 rounded-xl border border-neutral-300 dark:border-white/10 bg-white dark:bg-[#070D18] text-xs text-neutral-900 dark:text-white"
                 >
-                  {Array.from({ length: 17 }).map((_, i) => {
-                    const h = i + 7;
-                    const val = `${String(h).padStart(2, '0')}:00`;
-                    return <option key={val} value={val}>{formatTimeDisplay(val)}</option>;
-                  })}
+                  {hourOptions(1, 24).map((val) => (
+                    <option key={val} value={val}>{val === '24:00' ? 'Midnight' : formatTimeDisplay(val)}</option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -285,9 +282,10 @@ export const ClosureModal: React.FC<ClosureModalProps> = ({
             </button>
             <button
               type="submit"
-              className="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm shadow-md transition-all active:scale-[0.98]"
+              disabled={saving}
+              className="disabled:opacity-60 px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm shadow-md transition-all active:scale-[0.98]"
             >
-              Confirm & Apply Closure
+              {saving ? 'Saving…' : 'Confirm & Apply Closure'}
             </button>
           </div>
         </form>
