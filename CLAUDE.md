@@ -27,6 +27,7 @@ owner-only desk at `/admin`.
 - Owner checks: `private.require_owner()` / `private.is_current_user_owner()` (table `owner_admin_users`). Never trust client metadata.
 - Court writes take `pg_advisory_xact_lock(hashtextextended('paddle-top-court:'||court_id,0))` (multi-court in display order); `court_slot_claims (court_id, slot_start_at)` PK is the final double-booking barrier.
 - Money: PHP `numeric(12,2)`; PayMongo amounts are centavos. Revenue = `financial_transactions` with `payment_status = 'paid'` only.
+- No cron: expired state is cleaned lazily before reads/writes (booking holds; paddle orders via `release_expired_paddle_orders()`, called by paddle RPCs and the shop/Owner Desk services). Never "mark expired then raise" in one transaction: the raise rolls the marking back.
 
 ## Rules
 

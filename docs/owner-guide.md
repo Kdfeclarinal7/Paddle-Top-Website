@@ -14,6 +14,7 @@ Open **Settings** and fill in:
 5. **Checkout Hold Duration** — how long a slot is reserved while a customer pays (10 minutes is typical).
 6. **Public Venue Details** — name, phone, email, address. Anything left blank is simply not shown on the website.
 7. **Booking, Rain & Refund Policy** — shown on the public Policies page. Have it reviewed before going live.
+8. **Paddle Pickup Window** — how many hours a customer has to pick up and pay for a paddle reserved online (1–336). Online paddle reservations stay closed until you set it.
 
 Online booking stays closed until items 1–5 are set; the Desk shows a reminder until then.
 
@@ -39,6 +40,7 @@ Under **Courts** you can disable a court long-term. For a few hours or days, use
 - **Add Paddle Model**: name, price, stock, photo URL (only use photos you own or are licensed to use). New paddles start hidden; tick *Visible in Public Shop* when ready. A paddle cannot be published without a price.
 - **Sell** records a counter sale and reduces stock. **+1 / −1** adjusts stock for deliveries or corrections.
 - **Customer Pickup Orders**: customers reserve online and pay when they pick up. Confirm → Mark Ready → Record Payment → Mark Picked Up. Cancelling returns the stock.
+- Each unpaid order shows its *Pick up by* deadline. After it passes, the order is marked **Expired** and the paddle goes back on sale automatically. If the customer turns up later, use **Sell** for a counter sale instead.
 - The five sample paddles that came with the system are hidden drafts — edit them into real products or remove them.
 
 ## Access

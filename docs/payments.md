@@ -10,7 +10,9 @@ Not yet verified with PayMongo sandbox keys, and not activated for real money.
    - `payment_begin_checkout` validates the hold belongs to the caller and is active, records a `payment_checkouts` row and extends the hold once by the hold duration so the customer has time to pay.
    - The function creates a PayMongo Checkout Session (`POST /v2/checkout_sessions`, amount in centavos from the **database** price) and redirects the browser to PayMongo's hosted page. Card data never touches our site.
 3. PayMongo sends `checkout_session.payment.paid` to the `paymongo-webhook` function.
-   - The raw body is verified against `Paymongo-Signature` (HMAC-SHA256 of `t.body`, `te` for test mode, `li` for live) before anything else.
+   - The raw body is verified against `Paymongo-Signature` (HMAC-SHA256 of `t.body`, `te` for test mode, `li` for live, constant-time compare) before anything else.
+   - No timestamp age limit, on purpose: PayMongo retries failed deliveries with exponential backoff and lets the owner resend events from the dashboard for two weeks with the same event data. A replayed delivery cannot do harm because the function trusts only the session it re-fetches from PayMongo, and recording is idempotent.
+   - If a `paid` event arrives before PayMongo's session shows the payment, the function answers `503` so PayMongo retries later; any other processing error answers `500` (also retried). Only verified, handled or irrelevant events get `200`.
    - The function re-fetches the session from PayMongo and calls `payment_record_paid`, which converts the hold into a confirmed, paid reservation and a ledger row — exactly once (event ids are recorded; duplicates are no-ops).
 4. The customer returns to `/booking?checkout=…`; the page polls `action: status`, which performs the same server-side re-fetch, so a late or missing webhook still confirms the booking.
 
@@ -72,3 +74,5 @@ Requires PayMongo account activation (business verification, settlement bank acc
 ## Paddle orders
 
 Online paddle orders are **pay at pickup** (cash/GCash/card at the counter, recorded by the owner). Online payment for paddles is not implemented.
+
+An online paddle order holds stock until its pickup deadline (`created_at` + the owner's **Paddle Pickup Window**, 1–336 hours; online paddle orders are refused until it is set). Unpaid orders past the deadline are cancelled with reason `expired` and their stock is returned exactly once, by `release_expired_paddle_orders()`, which runs before every paddle order, the public shop load and Owner Desk paddle screens. Paid orders never expire. Recording a payment on an expired order is refused; the owner records a counter sale instead (if stock remains).

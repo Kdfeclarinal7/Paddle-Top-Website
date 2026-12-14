@@ -3,20 +3,19 @@
 Every step here changes hosted infrastructure and needs the owner's explicit approval.
 Nothing in this branch has been applied to a hosted project.
 
-> As of 2026-12-14 the documented project ref `ofznfywgvkwlvxzahezd` does not resolve
-> (`NXDOMAIN`): it is paused or deleted. Restore it from the Supabase dashboard, or create
-> a new project and use its ref below.
+> As of 2026-12-14 the project `ofznfywgvkwlvxzahezd` exists but is **paused**. Restore it from
+> the Supabase dashboard (Project → Restore). Do not create a new project; use this ref below.
 
 ## 1. Database migrations
 
-Six migrations, applied in order. The hosted project previously had the first three.
+Eight migrations, applied in order. The hosted project previously had the first three.
 
 ```bash
 npx supabase login                                   # owner's account
-npx supabase link --project-ref <ref>
+npx supabase link --project-ref ofznfywgvkwlvxzahezd
 npx supabase migration list                          # confirm which are already applied
 npx supabase db push --dry-run                       # review exactly what will run
-npx supabase db push                                 # applies 20261214010000, 020000, 030000
+npx supabase db push                                 # applies 20261214010000 … 050000 (five files)
 ```
 
 Migration 5 seeds five **hidden, unpriced** sample paddles (stock 0). They are never shown publicly until the owner prices and publishes them; delete them in the Owner Desk if unwanted.
@@ -53,7 +52,7 @@ Custom domain: Pages project → Custom domains (DNS change — owner approval).
 ## 5. Smoke test after deploy
 
 1. Home, `/paddles`, `/policies` load with no console errors.
-2. Owner signs in with Google → `/admin` → Settings: enter real rate, hours, rules, contact details.
+2. Owner signs in with Google → `/admin` → Settings: enter real rate, hours, rules, contact details and the paddle pickup window.
 3. A second Google account books and (sandbox) pays → reservation appears on the Today view.
 
 ## Costs (verify current pricing before committing)
