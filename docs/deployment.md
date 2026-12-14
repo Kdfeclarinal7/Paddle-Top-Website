@@ -3,7 +3,27 @@
 Every step here changes hosted infrastructure and needs the owner's explicit approval.
 
 > Status 2026-12-14: site `https://paddle-top-website.pages.dev` (Cloudflare Pages, builds `main`);
-> Supabase project `ofznfywgvkwlvxzahezd` has all eight migrations applied.
+> Supabase project `ofznfywgvkwlvxzahezd`: all eight migrations applied, both Edge Functions deployed,
+> Google sign-in working. PayMongo secrets not set yet (online payment shows as not configured).
+
+## Shipping an update (the normal path)
+
+1. Work on a branch named `feature/<something>` and push it. GitHub Actions (`verify.yml`) runs the SQL, build and
+   browser suites, and Cloudflare builds a preview at `https://<hash>.paddle-top-website.pages.dev`
+   (shown by `npx wrangler pages deployment list --project-name paddle-top-website`).
+   Previews talk to the same Supabase project, so don't create records there you don't want; Google sign-in on a
+   preview returns to the production site unless you add the preview pattern in step 3 below.
+2. When CI is green, open a pull request to `main` and merge it (or fast-forward `main`). Cloudflare builds and
+   deploys production in a minute or two.
+3. Confirm the live commit and run the read-only smoke suite:
+   ```bash
+   npx wrangler pages deployment list --project-name paddle-top-website   # top row = live commit
+   npx playwright test -c playwright.hosted.config.ts
+   ```
+4. Only if the change touched them: redeploy Edge Functions (section 2) or push a new migration (section 1).
+5. To undo a bad release: Cloudflare dashboard → Workers & Pages → `paddle-top-website` → Deployments →
+   pick the previous production deployment → **Rollback to this deployment**. Then fix forward on a branch.
+   Database migrations are not rolled back this way — write a new migration.
 
 ## 1. Database migrations
 
@@ -57,12 +77,8 @@ These two values are public by design (RLS protects the data). Never add secret 
 
 Custom domain: Pages project → Custom domains (DNS change — owner approval).
 
-Deploying changes:
-
-- Normal path: merge to `main`; Cloudflare builds and deploys automatically.
-- CLI (after `npx wrangler login`):
+Deploying without GitHub (rarely needed; the normal path is above). After `npx wrangler login`:
   ```bash
-  npx wrangler pages deployment list --project-name paddle-top-website    # which commit is live
   npm run build && npx wrangler pages deploy dist --project-name paddle-top-website --branch main
   ```
   A CLI deploy builds on your machine, so `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` must point at the hosted project in your shell or `.env.production.local`, never at the local stack.
@@ -76,8 +92,9 @@ npx playwright test -c playwright.hosted.config.ts      # read-only; HOSTED_URL=
 It checks every public page and `/admin` on desktop and mobile with no console errors, that Google sign-in starts with the right return URL, and that booking shows all four courts with selectable slots. Then by hand:
 
 1. Home, `/paddles`, `/policies` load with no console errors.
-2. Owner signs in with Google → `/admin` → Settings: enter real rate, hours, rules, contact details and the paddle pickup window.
-3. A second Google account books and (sandbox) pays → reservation appears on the Today view.
+2. Owner signs in with Google → `/admin` opens the Owner Desk (not another page).
+3. A second, non-owner Google account is refused at `/admin`, can hold a slot on `/booking` and sees it on `/account`.
+4. Once PayMongo test keys are set: that account pays in sandbox → the reservation appears on the Today view.
 
 ## Costs (verify current pricing before committing)
 
