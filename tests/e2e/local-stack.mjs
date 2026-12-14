@@ -8,7 +8,7 @@ let stack;
 export async function localStack() {
   if (stack) return stack;
   const env = Object.fromEntries(
-    execSync('npx supabase status -o env', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+    execSync(`${process.env.SUPABASE_CLI || 'npx supabase'} status -o env`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
       .split(/\r?\n/).filter((l) => l.includes('='))
       .map((l) => { const i = l.indexOf('='); return [l.slice(0, i), l.slice(i + 1).replace(/^"|"$/g, '')]; }),
   );

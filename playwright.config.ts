@@ -4,7 +4,7 @@ import { defineConfig, devices } from '@playwright/test';
 // Browser tests run ONLY against the local Supabase stack (`npx supabase start`)
 // plus `npx supabase functions serve --env-file tests/e2e/functions.test.env`.
 const env = Object.fromEntries(
-  execSync('npx supabase status -o env', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+  execSync(`${process.env.SUPABASE_CLI || 'npx supabase'} status -o env`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
     .split(/\r?\n/).filter((l) => l.includes('='))
     .map((l) => { const i = l.indexOf('='); return [l.slice(0, i), l.slice(i + 1).replace(/^"|"$/g, '')]; }),
 );

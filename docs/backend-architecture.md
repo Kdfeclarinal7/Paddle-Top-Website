@@ -1,16 +1,15 @@
-# PADDLE TOP — Backend foundation (Phase 1)
+# PADDLE TOP — Backend architecture
 
-Status: repository schema only. Not deployed. No Auth flow, checkout, RPC implementation, or frontend integration.
+Status: Phases 1–6 implemented in the repository and verified locally (see `docs/release-readiness.md`). Not yet applied to a hosted project.
 
 ## Architecture
 
-- Existing React/TypeScript/Vite frontend stays unchanged.
+- React/TypeScript/Vite frontend talks to Supabase only through `src/services/`.
 - Supabase PostgreSQL is the only authoritative app database.
 - Simple reads use Supabase queries subject to RLS; business mutations that must be atomic will use PostgreSQL RPCs.
-- Edge Functions are reserved for later trusted external-provider calls (PayMongo).
+- Edge Functions handle the trusted PayMongo calls (checkout creation, webhook verification).
 - Single venue with four immutable court identities: court-1, court-2, court-3, court-4.
 - Venue date/time interpretation: Asia/Manila. Instants/expiry use timestamptz.
-- Phase 1 uses no new runtime dependencies, no external APIs, and no live Supabase project.
 
 ## Tables and relationships
 
@@ -51,20 +50,15 @@ Owner membership lives in owner_admin_users, never client-editable metadata. No 
 
 An anonymous guest order submission is not implemented in Phase 1. Guest orders must not commit stock until trusted payment or trusted owner confirmation; inventory_committed_at is merely a nullable placeholder, not a payment/stock workflow. Temporary inventory holds are deferred. Price, payment_status, and stock writes require trusted backend verification.
 
-## Planned RPCs (none implemented yet)
+## Implemented RPCs and functions (Phases 3–6)
 
-- Public: get_court_availability(date)
-- Customer: create_booking_hold, get_active_booking_hold, release_booking_hold
-- Trusted payment phase: confirm_paid_booking
-- Owner: admin_create_walk_in, admin_extend_session, admin_update_reservation_status
-- Owner: admin_create_closure, admin_reopen_court, admin_get_today_status
-- Trusted ordering: create_paddle_order, admin_update_paddle_stock, admin_update_paddle_order_status
-- Owner reads/aggregation: admin_get_analytics, plus normal RLS-backed queries where simpler
+Migrations: `20261109024407` (holds), `20261214010000` (owner operations), `20261214020000` (paddle sales), `20261214030000` (payments), `20261214040000` (payment hardening).
 
-## Planned Edge Functions (none implemented)
-
-- create_checkout (PayMongo server-side request; Phase 7)
-- paymongo_webhook (provider verification, duplicate protection and trusted confirmation; Phase 7)
+- Public: `get_court_availability(date)`.
+- Customer: `create_booking_hold`, `get_active_booking_hold`, `release_booking_hold` (one active hold per customer), `create_paddle_order` (pay at pickup).
+- Owner (`authenticated` + `owner_admin_users` check inside): `admin_update_venue_settings`, `admin_set_court_enabled`, `admin_create_walk_in`, `admin_extend_reservation`, `admin_update_reservation_status`, `admin_mark_transaction_paid`, `admin_create_closure`, `admin_end_closure`, `admin_save_paddle_product`, `admin_adjust_paddle_stock`, `admin_remove_paddle_product`, `admin_update_paddle_order_status`, `admin_record_paddle_order_payment`, `admin_record_counter_sale`, `admin_resolve_reconciliation`. Owner reads use RLS-backed table selects.
+- Service role only (Edge Functions): `payment_begin_checkout`, `payment_attach_checkout`, `payment_mark_expired`, `payment_record_paid`.
+- Edge Functions: `payments` (start/status/cancel hosted checkout) and `paymongo-webhook`. See `docs/payments.md`.
 
 ## Outstanding business values
 
