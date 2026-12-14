@@ -2,6 +2,7 @@
 # Two real concurrent transactions per scenario, in a throwaway database:
 #  1. owner walk-in vs customer hold for the same court hour -> exactly one wins
 #  2. two customers ordering the last paddle in stock        -> exactly one wins
+#  3. two cleanups expiring the same abandoned paddle order  -> stock restored once
 set -euo pipefail
 : "${PG_CONTAINER:?set PG_CONTAINER to the disposable PostgreSQL service container}"
 psql_db() { docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U postgres -d "$1"; }
@@ -19,7 +20,7 @@ insert into auth.users (id, email) values
  ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'owner@example.test');
 insert into public.owner_admin_users(user_id) values ('cccccccc-cccc-4ccc-8ccc-cccccccccccc');
 update public.venue_settings set hourly_rate_php=500, opening_time='08:00',
-  closing_time='12:00', hold_duration_minutes=5 where id=1;
+  closing_time='12:00', hold_duration_minutes=5, paddle_order_hold_hours=24 where id=1;
 insert into public.paddle_products(slug, name, price_php, stock_quantity, visible)
   values ('race-paddle', 'Race Paddle', 1000, 1, true);
 commit;
@@ -72,6 +73,33 @@ begin
   if (select stock_quantity from public.paddle_products where slug='race-paddle') <> 0
      or (select count(*) from public.paddle_orders) <> 1
   then raise exception 'Paddle race oversold'; end if;
+end
+$test$;
+update public.paddle_orders set expires_at = now() - interval '1 minute';
+SQL
+
+# Both cleanups succeed; the row lock makes the second see the order already cancelled.
+( psql_db phase4_race > "$LOG_DIR/a.log" 2>&1 <<'SQL'
+begin;
+select public.release_expired_paddle_orders();
+select pg_sleep(2);
+commit;
+SQL
+) &
+a_pid=$!
+sleep 0.5
+psql_db phase4_race > "$LOG_DIR/b.log" 2>&1 <<'SQL' || { cat "$LOG_DIR/b.log"; exit 1; }
+select public.release_expired_paddle_orders();
+SQL
+wait "$a_pid" || { cat "$LOG_DIR/a.log"; exit 1; }
+
+psql_db phase4_race <<'SQL'
+do $test$
+begin
+  if (select stock_quantity from public.paddle_products where slug='race-paddle') <> 1
+     or (select count(*) from public.paddle_orders where cancelled_reason = 'expired') <> 1
+     or (select count(*) from public.financial_transactions where payment_status = 'pending') <> 0
+  then raise exception 'Concurrent expiry restored stock more than once'; end if;
   raise notice 'Phase 4 concurrency checks passed';
 end
 $test$;

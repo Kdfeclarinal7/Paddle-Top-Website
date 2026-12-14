@@ -48,6 +48,15 @@ test.describe('owner operations (desktop)', () => {
   test('settings load and save', async ({ page }) => {
     await tab(page, 'Settings');
     await expect(page.getByLabel('Hourly Court Rate (PHP)')).toHaveValue('500');
+    const pickup = page.getByLabel('Paddle Pickup Window');
+    await expect(pickup).toHaveValue('24');
+    await pickup.fill('48');
+    await page.getByRole('button', { name: 'Save Venue Configuration' }).click();
+    await expect(page.getByText('Venue settings saved.')).toBeVisible();
+    await page.reload();
+    await tab(page, 'Settings');
+    await expect(page.getByLabel('Paddle Pickup Window')).toHaveValue('48');
+    await page.getByLabel('Paddle Pickup Window').fill('24');
     await page.getByRole('button', { name: 'Save Venue Configuration' }).click();
     await expect(page.getByText('Venue settings saved.')).toBeVisible();
   });

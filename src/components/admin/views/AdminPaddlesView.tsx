@@ -359,7 +359,14 @@ export const AdminPaddlesView: React.FC<AdminPaddlesViewProps> = ({ onRefreshAll
                       </div>
                     </td>
                     <td className="py-3.5 px-4">
-                      {getOrderStatusBadge(o.orderStatus)}
+                      {o.cancelledReason === 'expired'
+                        ? <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-red-500/10 text-red-600 dark:text-red-400">Expired</span>
+                        : getOrderStatusBadge(o.orderStatus)}
+                      {o.expiresAt && o.paymentStatus === 'Pending' && o.orderStatus !== 'Cancelled' && o.orderStatus !== 'Completed' && (
+                        <div className="text-[11px] text-neutral-400 mt-1">
+                          Pick up by {new Date(o.expiresAt).toLocaleString('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3.5 px-4 text-right">
                       <div className="flex items-center justify-end gap-1.5 flex-wrap">

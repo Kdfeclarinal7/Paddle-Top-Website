@@ -60,6 +60,8 @@ export function mapPaddle(row: PaddleRow): PaddleProduct {
 // Public catalog: RLS returns only published products.
 export async function fetchPublicPaddles(): Promise<PaddleProduct[]> {
   if (!supabase) return [];
+  // Return stock from expired, unpaid pickup orders before showing availability.
+  await supabase.rpc('release_expired_paddle_orders');
   const { data, error } = await supabase.from('paddle_products').select('*')
     .eq('visible', true).order('featured', { ascending: false }).order('name');
   if (error) throw new Error(error.message);
@@ -79,6 +81,7 @@ export interface PaddleOrderResult {
   customer_phone: string | null;
   customer_email: string | null;
   created_at: string;
+  expires_at: string | null;
 }
 
 // Stock is committed atomically by the server; price comes from the database.
@@ -102,14 +105,17 @@ export interface MyPaddleOrder {
   order_status: string;
   payment_status: string;
   created_at: string;
+  expires_at: string | null;
+  cancelled_reason: string | null;
   paddle_products: { name: string } | null;
 }
 
 // Filter explicitly: owners can read every row through RLS.
 export async function fetchMyPaddleOrders(userId: string): Promise<MyPaddleOrder[]> {
   if (!supabase) return [];
+  await supabase.rpc('release_expired_paddle_orders'); // so lapsed orders show as expired
   const { data, error } = await supabase.from('paddle_orders')
-    .select('id, reference_code, quantity, total_price_php, order_status, payment_status, created_at, paddle_products(name)')
+    .select('id, reference_code, quantity, total_price_php, order_status, payment_status, created_at, expires_at, cancelled_reason, paddle_products(name)')
     .eq('customer_user_id', userId)
     .order('created_at', { ascending: false }).limit(50);
   if (error) throw new Error(error.message);

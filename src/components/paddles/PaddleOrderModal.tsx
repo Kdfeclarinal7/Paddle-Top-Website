@@ -3,6 +3,7 @@ import { X, Check, ArrowRight, MapPin, Banknote, Copy, CheckCheck } from 'lucide
 import { PaddleProduct } from '../../types/paddle';
 import { createPaddleOrder, type PaddleOrderResult } from '../../services/paddleService';
 import { useAuth } from '../../context/AuthContext';
+import { useVenueSettings } from '../../services/venueService';
 
 interface PaddleOrderModalProps {
   product: PaddleProduct;
@@ -20,6 +21,9 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
   onNavigateHome,
 }) => {
   const { user, signInWithGoogle } = useAuth();
+  const venue = useVenueSettings();
+  const holdHours = venue?.paddle_order_hold_hours ?? null;
+  const reservationsClosed = venue !== null && holdHours === null; // server enforces this too
   const [step, setStep] = useState<'DETAILS' | 'PAYMENT' | 'CONFIRMATION'>('DETAILS');
   const [copiedCode, setCopiedCode] = useState(false);
 
@@ -50,7 +54,7 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
 
   const handleProceedToPayment = (e: React.FormEvent) => {
     e.preventDefault();
-    if (validateStep1()) setStep('PAYMENT');
+    if (!reservationsClosed && validateStep1()) setStep('PAYMENT');
   };
 
   const handleConfirmOrder = async () => {
@@ -209,6 +213,12 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
                 </span>
               </div>
 
+              {reservationsClosed && (
+                <p role="status" className="text-xs text-amber-700 dark:text-amber-400">
+                  Online paddle reservations are not open yet. Please ask at the venue counter.
+                </p>
+              )}
+
               {/* Form Actions */}
               <div className="flex items-center justify-end gap-3 pt-2">
                 <button
@@ -220,7 +230,8 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2.5 text-xs font-bold text-[#0A1120] bg-[#84CC16] hover:bg-[#A3E635] rounded-xl transition-all shadow-sm flex items-center gap-1.5 cursor-pointer active:scale-[0.98]"
+                  disabled={reservationsClosed}
+                  className="px-6 py-2.5 text-xs font-bold text-[#0A1120] bg-[#84CC16] hover:bg-[#A3E635] rounded-xl transition-all shadow-sm flex items-center gap-1.5 cursor-pointer active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   <span>Review Order</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -261,6 +272,7 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
                   <span className="text-sm font-bold text-neutral-900 dark:text-white">Pay at the venue counter</span>
                   <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
                     Your paddle is set aside for you. Pay when you collect it at the front desk. No payment is taken online.
+                    {holdHours !== null && ` Pick up and pay within ${holdHours} ${holdHours === 1 ? 'hour' : 'hours'}, or the reservation is released.`}
                   </p>
                 </div>
               </div>
@@ -377,6 +389,11 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
               {/* Pickup Note */}
               <div className="text-xs text-neutral-500 dark:text-neutral-400 max-w-md mx-auto leading-relaxed">
                 Show your reference code <code className="font-mono text-neutral-900 dark:text-white font-bold">{completedOrder.reference_code}</code> at the front desk. You can also find this order under My Bookings.
+                {completedOrder.expires_at && (
+                  <span className="block mt-1 font-semibold text-amber-700 dark:text-amber-400">
+                    Pick up and pay by {new Date(completedOrder.expires_at).toLocaleString('en-PH', { timeZone: 'Asia/Manila', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}, or the reservation is released.
+                  </span>
+                )}
               </div>
 
               {/* Action buttons */}

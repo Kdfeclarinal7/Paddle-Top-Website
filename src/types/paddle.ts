@@ -61,5 +61,7 @@ export interface PaddleOrder {
   paymentMethod: string | null; // ledger method once paid (see PAYMENT_METHOD_LABELS)
   fulfillmentType: 'VENUE_PICKUP';
   pickupLocation: string;
+  expiresAt: string | null; // pickup deadline for unpaid online orders
+  cancelledReason: 'expired' | 'owner' | null;
   createdAt: string;
 }

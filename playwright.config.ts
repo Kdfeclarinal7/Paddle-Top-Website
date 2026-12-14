@@ -12,20 +12,23 @@ if (!/^http:\/\/(127\.0\.0\.1|localhost):/.test(env.API_URL ?? '')) {
   throw new Error('Refusing to run browser tests: local Supabase stack is not running.');
 }
 
+// PW_PORT moves the app server off a busy :3000 (then serve functions with a matching SITE_URL).
+const port = process.env.PW_PORT || '3000';
+
 export default defineConfig({
   testDir: 'tests/e2e/ui',
   workers: 1, // tests share one local database
   timeout: 60_000,
   reporter: [['list']],
-  use: { baseURL: 'http://localhost:3000', trace: 'retain-on-failure' },
+  use: { baseURL: `http://localhost:${port}`, trace: 'retain-on-failure' },
   projects: [
     { name: 'desktop-light', use: { viewport: { width: 1366, height: 900 } } },
     { name: 'mobile-dark', use: { ...devices['Pixel 7'] } },
   ],
   webServer: [
     {
-      command: 'npx vite --port=3000 --strictPort',
-      url: 'http://localhost:3000',
+      command: `npx vite --port=${port} --strictPort`,
+      url: `http://localhost:${port}`,
       reuseExistingServer: true,
       env: { VITE_SUPABASE_URL: env.API_URL, VITE_SUPABASE_PUBLISHABLE_KEY: env.PUBLISHABLE_KEY || env.ANON_KEY },
     },

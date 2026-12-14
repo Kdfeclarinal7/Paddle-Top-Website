@@ -56,5 +56,7 @@ export async function setupVenue() {
     p_policy_text: null, p_auto_mark_completed: false,
   });
   if (error) throw error;
+  const hold = await o.client.rpc('admin_set_paddle_order_hold_hours', { p_hours: 24 });
+  if (hold.error) throw hold.error;
   return o;
 }

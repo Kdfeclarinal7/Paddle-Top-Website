@@ -11,14 +11,14 @@ const peso = (v: number | string) => '₱' + Number(v).toLocaleString('en-PH');
 const STATUS_LABEL: Record<string, string> = {
   confirmed: 'Confirmed', active: 'In progress', completed: 'Completed',
   no_show: 'No-show', cancelled: 'Cancelled', pending: 'Pending',
-  ready_for_pickup: 'Ready for pickup',
+  ready_for_pickup: 'Ready for pickup', expired: 'Expired',
 };
 
 const Badge: React.FC<{ value: string }> = ({ value }) => (
   <span className={`px-2 py-0.5 rounded-md text-[11px] font-mono font-bold uppercase ${
     ['confirmed', 'active', 'ready_for_pickup', 'paid'].includes(value)
       ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
-      : ['cancelled', 'no_show', 'failed'].includes(value)
+      : ['cancelled', 'no_show', 'failed', 'expired'].includes(value)
         ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
         : 'bg-neutral-100 dark:bg-white/10 text-neutral-600 dark:text-neutral-300'}`}>
     {STATUS_LABEL[value] ?? value}
@@ -122,10 +122,15 @@ export const MyBookingsPage: React.FC<{ onNavigateHome: () => void; onNavigateBo
                       <div>
                         <div className="font-display font-bold">{o.paddle_products?.name ?? 'Paddle'} × {o.quantity}</div>
                         <div className="text-sm font-mono text-neutral-500">Ref {o.reference_code} · Venue pickup · pay at counter</div>
+                        {o.expires_at && o.payment_status === 'pending' && ['pending', 'confirmed', 'ready_for_pickup'].includes(o.order_status) && (
+                          <div className="text-sm text-amber-700 dark:text-amber-400">
+                            Pick up and pay by {manila(o.expires_at, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                          </div>
+                        )}
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="text-sm font-semibold font-mono">{peso(o.total_price_php)}</span>
-                        <Badge value={o.order_status} />
+                        <Badge value={o.cancelled_reason === 'expired' ? 'expired' : o.order_status} />
                       </div>
                     </li>
                   ))}

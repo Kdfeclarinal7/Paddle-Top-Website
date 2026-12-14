@@ -282,6 +282,14 @@ begin
 end $test$;
 reset role;
 
+-- Online reservations stay closed until the owner sets a pickup window.
+set local role authenticated;
+set local request.jwt.claim.sub = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+select pg_temp.expect_error(format($$select public.create_paddle_order(%L, 1, 'Buyer', '0917', null)$$, current_setting('t.product')), 'Online paddle reservations are not open yet%');
+select pg_temp.expect_error($$select public.admin_set_paddle_order_hold_hours(24)$$, 'Owner access required');
+set local request.jwt.claim.sub = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+select pg_temp.expect_error($$select public.admin_set_paddle_order_hold_hours(0)$$, 'Paddle pickup window%');
+select public.admin_set_paddle_order_hold_hours(24);
 set local role authenticated;
 set local request.jwt.claim.sub = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 select pg_temp.expect_error(format($$select public.create_paddle_order(%L, 3, 'Buyer', '0917', null)$$, current_setting('t.product')), 'This paddle is unavailable%');

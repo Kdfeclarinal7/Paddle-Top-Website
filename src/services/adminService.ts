@@ -250,6 +250,9 @@ export function computeHourlySchedule(
 
 // ---------------------------------------------------------------- service
 
+// Expired unpaid pickup orders give their stock back (idempotent, server-side).
+const releaseExpiredPaddleOrders = () => rpc<number>('release_expired_paddle_orders', {});
+
 export const adminService = {
   // --- settings & courts ---
   async getSettings(): Promise<AdminVenueSettings> {
@@ -261,6 +264,7 @@ export const adminService = {
       minLeadMinutes: s?.min_booking_lead_minutes ?? null,
       maxBookingDaysAhead: s?.max_booking_days_ahead ?? null,
       holdDurationMinutes: s?.hold_duration_minutes ?? null,
+      paddleOrderHoldHours: s?.paddle_order_hold_hours ?? null,
       venueName: s?.venue_name ?? '',
       venueAddress: s?.venue_address ?? '',
       venuePhone: s?.venue_phone ?? '',
@@ -279,6 +283,7 @@ export const adminService = {
       p_venue_phone: s.venuePhone, p_venue_email: s.venueEmail, p_policy_text: s.policyText,
       p_auto_mark_completed: s.autoMarkCompleted,
     });
+    await rpc('admin_set_paddle_order_hold_hours', { p_hours: s.paddleOrderHoldHours });
   },
 
   async getCourts(): Promise<{ id: CourtId; name: string; enabled: boolean }[]> {
@@ -407,6 +412,7 @@ export const adminService = {
 
   // --- paddles ---
   async getPaddleInventory(): Promise<PaddleProduct[]> {
+    await releaseExpiredPaddleOrders();
     const { data, error } = await db().from('paddle_products').select('*')
       .is('archived_at', null).order('featured', { ascending: false }).order('name');
     if (error) throw new Error(error.message);
@@ -423,13 +429,16 @@ export const adminService = {
       },
     }),
 
-  adjustPaddleStock: (productId: string, delta: number) =>
-    rpc<number>('admin_adjust_paddle_stock', { p_id: productId, p_delta: delta }),
+  adjustPaddleStock: async (productId: string, delta: number) => {
+    await releaseExpiredPaddleOrders();
+    return rpc<number>('admin_adjust_paddle_stock', { p_id: productId, p_delta: delta });
+  },
 
   removePaddleProduct: (productId: string) =>
     rpc<'deleted' | 'archived'>('admin_remove_paddle_product', { p_id: productId }),
 
   async getPaddleOrders(): Promise<PaddleOrder[]> {
+    await releaseExpiredPaddleOrders();
     const { data, error } = await db().from('paddle_orders')
       .select('*, paddle_products(name, series), financial_transactions(payment_method, payment_status)')
       .order('created_at', { ascending: false }).limit(500);
@@ -439,6 +448,7 @@ export const adminService = {
       unit_price_php: number | string; total_price_php: number | string; customer_name: string;
       customer_phone: string | null; customer_email: string | null; customer_note: string | null;
       order_status: string; payment_status: string; pickup_note: string | null; created_at: string;
+      expires_at: string | null; cancelled_reason: PaddleOrder['cancelledReason'];
       paddle_products: { name: string; series: string | null } | null;
       financial_transactions: { payment_method: string | null; payment_status: string }[] | null;
     };
@@ -461,6 +471,8 @@ export const adminService = {
       fulfillmentType: 'VENUE_PICKUP',
       pickupLocation: o.pickup_note ?? 'Venue pickup',
       createdAt: o.created_at,
+      expiresAt: o.expires_at,
+      cancelledReason: o.cancelled_reason,
     }));
   },
 
@@ -470,10 +482,12 @@ export const adminService = {
   recordPaddleOrderPayment: (orderId: string, method: AdminPaymentMethod) =>
     rpc<unknown>('admin_record_paddle_order_payment', { p_order_id: orderId, p_payment_method: method }),
 
-  recordCounterSale: (productId: string, quantity: number, customerName: string, method: AdminPaymentMethod) =>
-    rpc<unknown>('admin_record_counter_sale', {
+  recordCounterSale: async (productId: string, quantity: number, customerName: string, method: AdminPaymentMethod) => {
+    await releaseExpiredPaddleOrders();
+    return rpc<unknown>('admin_record_counter_sale', {
       p_product_id: productId, p_quantity: quantity, p_customer_name: customerName || null, p_payment_method: method,
-    }),
+    });
+  },
 };
 
 // ---------------------------------------------------------------- analytics

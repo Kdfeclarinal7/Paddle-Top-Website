@@ -121,6 +121,7 @@ export interface AdminVenueSettings {
   minLeadMinutes: number | null;
   maxBookingDaysAhead: number | null;
   holdDurationMinutes: number | null;
+  paddleOrderHoldHours: number | null;
   venueName: string;
   venueAddress: string;
   venuePhone: string;

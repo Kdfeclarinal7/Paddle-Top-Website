@@ -94,6 +94,11 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({ onRefreshA
           Online booking stays closed until these are set: {missing.join(', ')}.
         </AdminNotice>
       )}
+      {settings.paddleOrderHoldHours == null && (
+        <AdminNotice tone="info">
+          Online paddle reservations stay closed until you set the paddle pickup window.
+        </AdminNotice>
+      )}
       {saveError && <AdminNotice tone="error">{saveError}</AdminNotice>}
 
       {toastMsg && (
@@ -219,6 +224,23 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({ onRefreshA
                 <span className="text-xs text-neutral-500 shrink-0">minutes</span>
               </div>
               <p className="text-[11px] text-neutral-400 mt-1">How far ahead of start time online bookings close.</p>
+            </div>
+            <div>
+              <label htmlFor="set-paddle-hold" className={labelClass}>Paddle Pickup Window</label>
+              <div className="flex items-center gap-2">
+                <input
+                  id="set-paddle-hold"
+                  type="number"
+                  min={1}
+                  max={336}
+                  placeholder="Not set"
+                  value={settings.paddleOrderHoldHours ?? ''}
+                  onChange={(e) => set({ paddleOrderHoldHours: num(e.target.value) })}
+                  className={`${inputClass} font-mono font-bold`}
+                />
+                <span className="text-xs text-neutral-500 shrink-0">hours</span>
+              </div>
+              <p className="text-[11px] text-neutral-400 mt-1">Unpaid online paddle orders not picked up in time are cancelled and their stock returns to the shop.</p>
             </div>
           </div>
         </div>

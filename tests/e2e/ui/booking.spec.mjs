@@ -17,7 +17,7 @@ test('customer holds a slot, pays via simulated checkout, and sees the booking',
   await page.waitForURL(/:4010\/checkout\//);
   await page.locator('#pay').click();
 
-  await page.waitForURL(/localhost:3000\/booking/);
+  await page.waitForURL(/\/booking\?checkout=/);
   const reference = page.getByTestId('booking-reference');
   await expect(reference).toBeVisible({ timeout: 30_000 });
   const code = (await reference.innerText()).trim();
