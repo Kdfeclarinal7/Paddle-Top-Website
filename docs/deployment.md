@@ -2,8 +2,8 @@
 
 Every step here changes hosted infrastructure and needs the owner's explicit approval.
 
-> Status 2026-12-14: hosted project `ofznfywgvkwlvxzahezd` has all eight migrations applied
-> (step 1 done). Edge Functions, secrets, Auth URLs and Cloudflare Pages (steps 2–4) are not done yet.
+> Status 2026-12-14: site `https://paddle-top-website.pages.dev` (Cloudflare Pages, builds `main`);
+> Supabase project `ofznfywgvkwlvxzahezd` has all eight migrations applied.
 
 ## 1. Database migrations
 
@@ -28,8 +28,9 @@ See `docs/payments.md` → Configuration. Without PayMongo secrets the site work
 
 ## 3. Auth URLs (Supabase → Authentication → URL Configuration)
 
-- Site URL: the production site origin.
-- Redirect URLs: `https://<site>/**` (and the `*.pages.dev` preview pattern if previews should allow sign-in).
+- Site URL: `https://paddle-top-website.pages.dev` (the fallback when a redirect is not allowed).
+- Redirect URLs: `https://paddle-top-website.pages.dev/**` (add `https://*.paddle-top-website.pages.dev/**` only if preview deployments should allow sign-in).
+- If `/admin` (or any page) lands somewhere else after Google sign-in, the redirect URL list is missing that origin: Supabase silently falls back to the Site URL.
 - Google provider settings stay as in `docs/auth-setup.md`.
 
 ## 4. Cloudflare Pages
@@ -49,7 +50,23 @@ These two values are public by design (RLS protects the data). Never add secret 
 
 Custom domain: Pages project → Custom domains (DNS change — owner approval).
 
+Deploying changes:
+
+- Normal path: merge to `main`; Cloudflare builds and deploys automatically.
+- CLI (after `npx wrangler login`):
+  ```bash
+  npx wrangler pages deployment list --project-name paddle-top-website    # which commit is live
+  npm run build && npx wrangler pages deploy dist --project-name paddle-top-website --branch main
+  ```
+  A CLI deploy builds on your machine, so `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` must point at the hosted project in your shell or `.env.production.local`, never at the local stack.
+
 ## 5. Smoke test after deploy
+
+```bash
+npx playwright test -c playwright.hosted.config.ts      # read-only; HOSTED_URL=... for a preview
+```
+
+It checks every public page and `/admin` on desktop and mobile with no console errors, that Google sign-in starts with the right return URL, and that booking shows all four courts with selectable slots. Then by hand:
 
 1. Home, `/paddles`, `/policies` load with no console errors.
 2. Owner signs in with Google → `/admin` → Settings: enter real rate, hours, rules, contact details and the paddle pickup window.
