@@ -83,4 +83,17 @@ assert.equal((await pay(cancelled.checkout)).status, 400, 'expired session must 
 const { data: released } = await c.client.rpc('release_booking_hold', { p_hold_id: cancelled.hold.id });
 assert.equal(released.status, 'released');
 
+// 6. Abandoned checkout: once the hold has ended, a status check expires the
+//    PayMongo session so it can no longer be paid late.
+const d = await newCustomer('pay-d');
+const abandoned = await holdAndStart(d, '18:00', '19:00');
+await admin.from('booking_holds').update({
+  created_at: new Date(Date.now() - 2 * 3600000).toISOString(),
+  expires_at: new Date(Date.now() - 3600000).toISOString(),
+}).eq('id', abandoned.hold.id);
+const stale = await call(d.token, { action: 'status', checkout_id: abandoned.checkout.id });
+assert.equal(stale.body.status, 'expired', JSON.stringify(stale.body));
+assert.equal((await pay(abandoned.checkout)).status, 400, 'session of an ended hold must refuse payment');
+assert.equal(stale.body.resolution_note, undefined, 'internal fields must not reach the browser');
+
 console.log('Payment integration (simulated provider): all checks passed');

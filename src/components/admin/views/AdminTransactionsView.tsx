@@ -9,6 +9,7 @@ const RECON_LABEL: Record<string, string> = {
   amount_mismatch: 'Paid amount differs from the booking total',
   slot_unavailable: 'Payment arrived after the hold expired and the slot was taken',
   booking_time_passed: 'Payment arrived after the booking time had passed',
+  court_closed: 'Court was closed or disabled for that time when the payment arrived',
 };
 
 interface AdminTransactionsViewProps {

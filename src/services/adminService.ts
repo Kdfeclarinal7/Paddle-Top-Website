@@ -392,13 +392,12 @@ export const adminService = {
 
   async getReconciliationItems() {
     const { data, error } = await db().from('payment_checkouts')
-      .select('id, amount_php, paid_amount_php, payment_method, provider_payment_id, reconciliation_reason, paid_at, resolved_at, resolution_note, booking_holds(court_id, starts_at, ends_at), customer_user_id')
-      .eq('status', 'needs_reconciliation').order('paid_at', { ascending: false });
+      .select('id, amount_php, paid_amount_php, payment_method, provider_payment_id, reconciliation_reason, paid_at, booking_holds(court_id, starts_at, ends_at), customer_user_id')
+      .eq('status', 'needs_reconciliation').is('resolved_at', null).order('paid_at', { ascending: false });
     if (error) throw new Error(error.message);
     return data as unknown as {
       id: string; amount_php: number; paid_amount_php: number | null; payment_method: string | null;
       provider_payment_id: string | null; reconciliation_reason: string; paid_at: string;
-      resolved_at: string | null; resolution_note: string | null;
       booking_holds: { court_id: string; starts_at: string; ends_at: string } | null;
     }[];
   },

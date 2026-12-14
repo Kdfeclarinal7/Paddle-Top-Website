@@ -32,6 +32,23 @@ async function checkoutJson(checkoutId: string) {
   return res.data;
 }
 
+// PayMongo sessions never expire by themselves. Once the hold behind an open
+// checkout has ended, expire the session so it cannot be paid late; if PayMongo
+// refuses because it is already paid/processing, record the payment instead.
+async function retireIfHoldEnded(checkoutId: string) {
+  const { data } = await admin.from('payment_checkouts')
+    .select('id, status, provider_checkout_id, booking_holds(status, expires_at)')
+    .eq('id', checkoutId).single();
+  const hold = data?.booking_holds as unknown as { status: string; expires_at: string } | null;
+  if (!data || data.status !== 'open' || !hold) return;
+  if (hold.status === 'active' && Date.parse(hold.expires_at) > Date.now()) return;
+  if (data.provider_checkout_id) {
+    const expired = await paymongo(`/v1/checkout_sessions/${data.provider_checkout_id}/expire`, { method: 'POST' });
+    if (!expired.ok) return void await syncPaidCheckout(data.provider_checkout_id);
+  }
+  await admin.rpc('payment_mark_expired', { p_checkout_id: data.id });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return reply({ error: 'Method not allowed' }, 405);
@@ -54,7 +71,10 @@ Deno.serve(async (req) => {
         p_user_id: user.id, p_hold_id: body.hold_id,
       });
       if (error) return reply({ error: error.message }, 409);
-      if (checkout.status !== 'open' || checkout.checkout_url) return reply(checkout);
+      if (checkout.status !== 'open' || checkout.checkout_url) {
+        await retireIfHoldEnded(checkout.id);
+        return reply(await checkoutJson(checkout.id));
+      }
 
       const hold = checkout.hold;
       const when = new Date(hold.starts_at).toLocaleString('en-PH', {
@@ -89,11 +109,11 @@ Deno.serve(async (req) => {
         p_livemode: session.attributes.livemode ?? null,
       });
       if (attachError) throw new Error(attachError.message);
-      if (stored.provider_checkout_id !== session.id) {
-        // A concurrent request attached first; retire our duplicate session.
+      if (stored.provider_checkout_id !== session.id || stored.status !== 'open') {
+        // A concurrent start attached first, or a cancel won the race: retire our session.
         await paymongo(`/v1/checkout_sessions/${session.id}/expire`, { method: 'POST' });
       }
-      return reply(stored);
+      return reply(await checkoutJson(checkout.id));
     }
 
     if (body.action === 'status' || body.action === 'cancel') {
@@ -112,6 +132,7 @@ Deno.serve(async (req) => {
           }
         } else {
           await syncPaidCheckout(own.provider_checkout_id);
+          await retireIfHoldEnded(own.id);
         }
       } else if (own.status === 'open' && body.action === 'cancel') {
         await admin.rpc('payment_mark_expired', { p_checkout_id: own.id });
