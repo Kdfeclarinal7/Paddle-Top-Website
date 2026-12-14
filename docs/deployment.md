@@ -26,6 +26,13 @@ After applying, re-provision owners if this is a new project (`docs/auth-setup.m
 
 See `docs/payments.md` → Configuration. Without PayMongo secrets the site works; online payment shows as unavailable.
 
+Both functions are deployed (2026-12-14). Redeploy after changing `supabase/functions/`:
+
+```bash
+npx supabase functions deploy payments --project-ref ofznfywgvkwlvxzahezd --use-api
+npx supabase functions deploy paymongo-webhook --project-ref ofznfywgvkwlvxzahezd --use-api
+```
+
 ## 3. Auth URLs (Supabase → Authentication → URL Configuration)
 
 - Site URL: `https://paddle-top-website.pages.dev` (the fallback when a redirect is not allowed).

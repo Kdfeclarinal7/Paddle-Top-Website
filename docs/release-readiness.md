@@ -1,6 +1,7 @@
-# Release readiness — branch `feature/paddle-top-phase-4-operations`
+# Release readiness
 
-Snapshot as of 2026-12-14. This branch builds on the unmerged Phase 3 branch.
+Snapshot as of 2026-12-14. Live site: https://paddle-top-website.pages.dev (Cloudflare Pages, `main`),
+backend: Supabase `ofznfywgvkwlvxzahezd`.
 
 ## What was verified, and how
 
@@ -21,9 +22,14 @@ Snapshot as of 2026-12-14. This branch builds on the unmerged Phase 3 branch.
 | PayMongo **sandbox** (real test API) | **Not done** — needs test keys | `docs/payments.md` → Sandbox verification |
 | Real money / live mode | **Not done** — owner decision | |
 | Hosted Supabase migrations | **Applied** to `ofznfywgvkwlvxzahezd` by the owner (all 8; local filenames renamed to match the hosted history, contents unchanged). Owner-verified: 4 enabled courts, both owner accounts kept, RLS on all 13 app tables, no reservations/holds/payments/orders/ledger rows, 5 hidden sample paddles, `payment_*` RPCs service_role only | `docs/deployment.md` |
-| Hosted Edge Functions and PayMongo secrets | **Not deployed** | `docs/payments.md` → Configuration |
-| Cloudflare Pages deploy | **Not done** — needs owner's Cloudflare account | `docs/deployment.md` |
-| Google sign-in end to end | Not re-tested (needs hosted project); tests use local email fixtures | `docs/auth-setup.md` |
+| Hosted Edge Functions | **Deployed** (`payments`, `paymongo-webhook`, `verify_jwt=false`, `SITE_URL` set). Without PayMongo secrets both answer 503 "not configured"; the booking page says online payment is not configured yet | `docs/payments.md` → Configuration |
+| PayMongo secrets | **Not set** — waiting on PayMongo owner identity verification | `docs/payments.md` |
+| Cloudflare Pages deploy | **Live**, builds `main` automatically; deploy commit checked with `wrangler pages deployment list` | `docs/deployment.md` |
+| Hosted read-only smoke suite (desktop + mobile) | 14/14 pass | `npx playwright test -c playwright.hosted.config.ts` |
+| Google sign-in on the hosted site | Verified for an approved owner: `/admin` returns to `/admin` and opens the Owner Desk (cause of the earlier redirect: hosted URL missing from the Supabase redirect list, fixed by the owner) | Playwright on the live site |
+| Owner Desk on the hosted site | Verified with DEMO records: settings save, walk-in (unpaid → paid), extension, closure (add → reopen), paddle create/publish, ±1 stock, counter sale, pickup order Confirm → Ready → Paid → Picked Up, transactions, analytics (paid only) | Playwright on the live site |
+| Booking on the hosted site | Verified: 4 courts, 14 days, rate and hours from Supabase, consecutive-hour selection and summary, 10-minute hold with correct countdown, release, expiry after exactly 10 minutes, refusal of booked/closed/past/out-of-window slots and of anonymous holds | Playwright on the live site |
+| Non-owner customer on the hosted site | **Pending** a second (non-owner) Google account sign-in: `/admin` refusal and My bookings as a plain customer | |
 | CI workflow | Runs on GitHub for pushes and the PR | `.github/workflows/verify.yml` |
 | Independent security review (SQL + Edge Functions) | Done; 6 of 8 findings fixed in `20261214031455_payment_hardening.sql` and the `payments` function, with tests; 2 accepted below | `phase6_hardening_assertions.sql`, integration case 6 |
 | Independent review of paddle expiry + webhook changes | Done; no blockers; customer-side pickup notice and My Bookings refresh fixed; 2 low-impact items accepted below | |
@@ -32,11 +38,13 @@ Snapshot as of 2026-12-14. This branch builds on the unmerged Phase 3 branch.
 
 - [x] Hosted project `ofznfywgvkwlvxzahezd` restored (not recreated); all 8 migrations applied.
 - [x] Owners provisioned (the two existing approved accounts were preserved).
-- [ ] Edge Functions deployed with PayMongo **test** secrets; webhook registered.
-- [ ] Settings filled with real values, including the paddle pickup window; policy text reviewed.
+- [x] Edge Functions deployed (PayMongo **test** secrets and webhook still to do).
+- [ ] Settings filled with real values (temporary demo values are in place: PHP 300/h, 8 AM–10 PM, 14 days, 0-min lead, 10-min hold, 48-h paddle pickup); policy text reviewed.
+- [ ] DEMO records removed before launch with `supabase/manual/remove_demo_records.sql` (rolls back unless you change it to COMMIT).
 - [ ] Sample paddles priced/published or removed; product photos licensed.
 - [ ] PayMongo test keys set; sandbox checklist in `docs/payments.md` passes.
-- [ ] Cloudflare Pages connected; deep links work; Google sign-in redirect URLs updated.
+- [x] Cloudflare Pages connected; deep links work; Google sign-in redirect URLs updated.
+- [ ] Supabase → Authentication → Sign In / Providers → **Email** turned off (still on as of 2026-12-14; the site only offers Google).
 - [ ] Smoke test from `docs/deployment.md` passes on the deployed site.
 - [ ] Decide on going live with PayMongo (business verification, live keys).
 
