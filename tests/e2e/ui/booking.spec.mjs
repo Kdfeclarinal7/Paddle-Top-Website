@@ -41,3 +41,11 @@ test('customer can release a hold (countdown ignores a wrong device clock)', asy
   await page.getByRole('button', { name: 'Release Hold' }).click();
   await expect(page.getByRole('region', { name: 'Active court hold' })).toHaveCount(0);
 });
+
+test('hours that already started today are shown as past, not bookable', async ({ page }) => {
+  const manilaHour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Manila', hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
+  test.skip(manilaHour < 9, 'no past hours yet today (test venue opens 08:00)');
+  await page.goto('/booking');
+  await expect(page.getByText('Past', { exact: true }).filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /^8:00 AM/ })).toHaveCount(0);
+});

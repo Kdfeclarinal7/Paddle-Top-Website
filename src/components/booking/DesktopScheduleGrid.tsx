@@ -168,14 +168,14 @@ export const DesktopScheduleGrid: React.FC<DesktopScheduleGridProps> = ({
                             earliestMins !== null &&
                             (slotMins === earliestMins - 60 || slotMins === latestMins! + 60);
 
-                          if (slot.status === 'booked') {
+                          if (slot.status === 'booked' || slot.status === 'past') {
                             return (
                               <td
                                 key={court.courtId}
                                 className={`p-2 ${isCourtActive ? 'bg-[#84CC16]/[0.02]' : ''}`}
                               >
                                 <div className="py-2 px-2.5 rounded-lg bg-neutral-100 dark:bg-white/5 border border-neutral-200/60 dark:border-white/5 text-neutral-400 dark:text-neutral-500 text-xs flex items-center justify-between cursor-not-allowed select-none">
-                                  <span>Booked</span>
+                                  <span>{slot.status === 'past' ? 'Past' : 'Booked'}</span>
                                   <Lock className="w-3 h-3 opacity-60" />
                                 </div>
                               </td>

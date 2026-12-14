@@ -123,7 +123,7 @@ export const MobileBookingFlow: React.FC<MobileBookingFlowProps> = ({
             earliestMins !== null &&
             (slotMins === earliestMins - 60 || slotMins === latestMins! + 60);
 
-          if (slot.status === 'booked') {
+          if (slot.status === 'booked' || slot.status === 'past') {
             return (
               <div
                 key={slot.time}
@@ -131,7 +131,7 @@ export const MobileBookingFlow: React.FC<MobileBookingFlowProps> = ({
               >
                 <div>
                   <div className="text-xs font-mono font-semibold">{slot.displayHourRange}</div>
-                  <span className="text-[10px] text-neutral-400">Booked</span>
+                  <span className="text-[10px] text-neutral-400">{slot.status === 'past' ? 'Past' : 'Booked'}</span>
                 </div>
                 <Lock className="w-4 h-4 opacity-50" />
               </div>
