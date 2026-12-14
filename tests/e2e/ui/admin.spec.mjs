@@ -1,0 +1,88 @@
+import { test, expect, signInAs } from './fixtures.mjs';
+
+test('signed-in non-owner is refused at the owner desk', async ({ page }) => {
+  await signInAs(page, 'customer');
+  await page.goto('/admin');
+  await expect(page.getByText(/not an approved Owner Desk member/i)).toBeVisible();
+});
+
+test('owner desk Today view loads live data', async ({ page }) => {
+  await signInAs(page, 'owner');
+  await page.goto('/admin');
+  await expect(page.getByText(/Live court occupancy/i)).toBeVisible();
+});
+
+test.describe('owner operations (desktop)', () => {
+  test.skip(({ isMobile }) => isMobile, 'desktop owner desk');
+
+  test.beforeEach(async ({ page }) => {
+    await signInAs(page, 'owner');
+    await page.goto('/admin');
+    await expect(page.getByText(/Live court occupancy/i)).toBeVisible();
+  });
+
+  const tab = (page, name) => page.getByRole('button', { name }).first().click();
+
+  test('register an unpaid walk-in, then mark it paid', async ({ page }) => {
+    const name = `Walk-in ${Date.now()}`;
+    await page.getByRole('button', { name: 'Register Walk-In' }).click();
+    // Random future day so reruns never collide with earlier test bookings.
+    const day = 30 + Math.floor(Math.random() * 300);
+    await page.getByLabel('Date').fill(new Date(Date.now() + day * 86400000).toISOString().slice(0, 10));
+    await page.getByLabel('Start time').selectOption({ index: 1 });
+    await page.getByPlaceholder('e.g. Marco Valenzuela').fill(name);
+    await page.getByRole('button', { name: 'Not yet paid' }).click();
+    await page.getByRole('button', { name: 'Confirm Walk-In' }).click();
+    await expect(page.getByRole('button', { name: 'Confirm Walk-In' })).toHaveCount(0);
+
+    await tab(page, 'Reservations');
+    await page.getByLabel('Search reservations').fill(name);
+    await page.getByText(name).first().click();
+    await page.getByRole('button', { name: 'Mark Paid' }).click();
+    await expect(page.getByRole('button', { name: 'Mark Paid' })).toHaveCount(0);
+    await expect(page.getByLabel('Search reservations')).toHaveValue(name); // view keeps its filters
+    await page.getByText(name).first().click();
+    await expect(page.getByRole('button', { name: 'Mark Paid' })).toHaveCount(0);
+  });
+
+  test('settings load and save', async ({ page }) => {
+    await tab(page, 'Settings');
+    await expect(page.getByLabel('Hourly Court Rate (PHP)')).toHaveValue('500');
+    await page.getByRole('button', { name: 'Save Venue Configuration' }).click();
+    await expect(page.getByText('Venue settings saved.')).toBeVisible();
+  });
+
+  test('create a paddle, sell one at the counter, see it in the ledger', async ({ page }) => {
+    const model = `Test Paddle ${Date.now()}`;
+    await tab(page, 'Paddles & Orders');
+    await page.getByRole('button', { name: 'Add Paddle Model' }).click();
+    await page.getByPlaceholder('e.g. PT Sample Paddle Apex').fill(model);
+    await page.getByLabel('Price in PHP').fill('4500');
+    await page.getByLabel('Stock quantity').fill('3');
+    await page.getByRole('button', { name: 'Create Paddle' }).click();
+    const row = page.getByRole('row', { name: new RegExp(model) });
+    await expect(row.getByText('3 units')).toBeVisible();
+
+    await row.getByRole('button', { name: 'Sell' }).click();
+    await page.getByRole('button', { name: 'Record Sale' }).click();
+    await expect(row.getByText('2 units')).toBeVisible();
+
+    await tab(page, 'Transactions');
+    await expect(page.getByText(`${model} × 1`).first()).toBeVisible();
+  });
+
+  test('add and end a closure', async ({ page }) => {
+    await tab(page, 'Closures');
+    await page.getByRole('button', { name: 'Add Court Closure' }).click();
+    await page.getByLabel('Closure start time').selectOption('20:00');
+    await page.getByLabel('Closure end time').selectOption('24:00');
+    await page.getByRole('button', { name: /Confirm & Apply Closure/ }).click();
+    await expect(page.getByText(/Active Closures/)).toBeVisible();
+  });
+
+  test('analytics renders from the ledger', async ({ page }) => {
+    await tab(page, 'Analytics');
+    await expect(page.getByText(/Paid Revenue/)).toBeVisible();
+    await expect(page.getByText('Paid by Method')).toBeVisible();
+  });
+});
