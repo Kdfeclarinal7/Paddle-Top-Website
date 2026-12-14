@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Clock, CreditCard, ShieldCheck, XCircle } from 'lucide-react';
 import type { LiveBookingHold } from '../../services/bookingService';
+import { serverNow } from '../../lib/supabase';
 
 interface ActiveHoldViewProps {
   hold: LiveBookingHold;
@@ -13,7 +14,7 @@ interface ActiveHoldViewProps {
 }
 
 function remainingSeconds(iso: string): number {
-  return Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 1000));
+  return Math.max(0, Math.ceil((new Date(iso).getTime() - serverNow()) / 1000));
 }
 
 export const ActiveHoldView: React.FC<ActiveHoldViewProps> = ({

@@ -27,14 +27,17 @@ test('customer holds a slot, pays via simulated checkout, and sees the booking',
   await expect(page.getByText(code)).toBeVisible();
 });
 
-test('customer can release a hold', async ({ page }, testInfo) => {
+test('customer can release a hold (countdown ignores a wrong device clock)', async ({ page }, testInfo) => {
   test.skip(isMobile(testInfo), 'desktop grid flow');
   await signInAs(page, 'customer');
+  await page.clock.install({ time: Date.now() - 7 * 60_000 }); // device clock 7 minutes slow
   await page.goto('/booking');
   await page.getByRole('button', { name: 'Next Day' }).click();
   await page.getByRole('button', { name: /^Available/ }).first().click();
   await page.getByRole('button', { name: 'Continue to Reserve' }).first().click();
-  await expect(page.getByRole('region', { name: 'Active court hold' })).toBeVisible();
+  const hold = page.getByRole('region', { name: 'Active court hold' });
+  await expect(hold).toBeVisible();
+  await expect(hold.getByText(/^(10:00|9:\d\d)$/)).toBeVisible(); // 10-minute hold, not 17:00
   await page.getByRole('button', { name: 'Release Hold' }).click();
   await expect(page.getByRole('region', { name: 'Active court hold' })).toHaveCount(0);
 });

@@ -40,7 +40,7 @@ test('booking page loads live settings and all four courts', async ({ page }, te
   await page.goto('/booking');
   await page.waitForLoadState('networkidle');
   await expect(page.getByText('Online booking is not configured yet.')).toHaveCount(0);
-  for (const n of [1, 2, 3, 4]) await expect(page.getByText(`Court ${n}`).first()).toBeVisible();
+  for (const n of [1, 2, 3, 4]) await expect(page.getByText(`Court ${n}`).filter({ visible: true }).first()).toBeVisible();
   if (testInfo.project.name === 'desktop') {
     await page.getByRole('button', { name: 'Next Day' }).click();
     await expect(page.getByRole('button', { name: /^Available/ }).first()).toBeVisible();
