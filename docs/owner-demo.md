@@ -20,7 +20,9 @@ Google account or a private window.
 ## 2. Booking a court (customer browser)
 
 1. **Book a Court** → pick tomorrow. All four courts, hourly blocks from 8 AM; hours already passed today show **Past**.
-2. Tap a free hour, then **+ Extend** for the next hour → the summary shows 2 hours × ₱300 = ₱600.
+2. Tap a free hour, then **+ Extend** for the next hour → the summary shows the price per hour, e.g. 2 × ₱300 = ₱600.
+   With time-of-day rates set (Settings → Rates by Time of Day), 3–5 PM shows 1 × ₱200 + 1 × ₱300 = ₱500.
+   With closing time **Midnight**, the 11 PM – 12 AM hour is bookable.
 3. **Continue to Reserve** → sign in with Google (customer account) → the slot is **held for 10 minutes** with a countdown.
    In the owner browser the same hours now show as held; nobody else can take them.
 4. **Proceed to Payment** → "Online payment is not configured yet" (expected until PayMongo is live).
@@ -43,7 +45,12 @@ Google account or a private window.
    paddle goes back on sale automatically.
 6. **Transactions**: every payment recorded; only *paid* entries count as revenue.
 7. **Analytics**: paid revenue split into courts and paddles, utilization per court, busiest hours.
-8. **Settings**: rate, hours, booking window, lead time, hold length, pickup window, public contact details and policy text.
+8. **Settings**: rates by time of day, hours (incl. Midnight), booking window, lead time, hold length, pickup window,
+   pasalo cutoff, online payment mode, QR accounts, public contact details and policy text.
+9. **Payments** (after the QR migration and QR mode are on): customer pays by QR and sends proof → the badge counts it →
+   type the amount received → Confirm, or Reject with a reason. Overpayments show as *to return*.
+10. **Pasalo**: in the customer browser, My Bookings → **Pasalo / Transfer booking** → share the code; a second customer
+   opens the link, signs in and accepts. The Desk shows *Transferred from X → Y*.
    Leave a field blank and it is simply not shown on the site.
 
 ## 5. Shipping a change afterwards

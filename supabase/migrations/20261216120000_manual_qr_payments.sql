@@ -38,6 +38,8 @@ create table public.manual_payments (
   id uuid primary key default gen_random_uuid(),
   hold_id uuid not null unique references public.booking_holds(id) on delete restrict,
   customer_user_id uuid not null references auth.users(id) on delete restrict,
+  customer_name text not null,
+  customer_email text,
   amount_php numeric(12, 2) not null check (amount_php > 0),
   payment_code text not null unique,
   qr_account_id uuid not null references public.payment_qr_accounts(id) on delete restrict,
@@ -239,9 +241,13 @@ begin
   if exists (select 1 from public.payment_checkouts c where c.hold_id = p_hold_id and c.provider_checkout_id is not null) then
     raise exception 'This hold already has an online checkout'; end if;
 
-  insert into public.manual_payments (hold_id, customer_user_id, amount_php, payment_code, qr_account_id,
-    policy_accepted_at, policy_text_snapshot)
-  values (v_hold.id, v_user, v_hold.total_price_php, private.new_payment_code(), p_qr_account_id,
+  insert into public.manual_payments (hold_id, customer_user_id, customer_name, customer_email, amount_php,
+    payment_code, qr_account_id, policy_accepted_at, policy_text_snapshot)
+  values (v_hold.id, v_user,
+    (select coalesce(nullif(u.raw_user_meta_data->>'full_name', ''), nullif(u.raw_user_meta_data->>'name', ''),
+       u.email, 'Online customer') from auth.users u where u.id = v_user),
+    (select u.email from auth.users u where u.id = v_user),
+    v_hold.total_price_php, private.new_payment_code(), p_qr_account_id,
     pg_catalog.now(), coalesce(v_settings.policy_text, ''))
   returning * into v_mp;
 
@@ -319,13 +325,15 @@ begin
 end;
 $$;
 
-create function private.get_manual_payment(p_hold_id uuid)
+-- The caller's recent QR payments, newest first (survives a lapsed hold).
+create function private.list_my_manual_payments()
 returns jsonb
 language sql stable security definer
 set search_path = ''
 as $$
-  select private.manual_payment_json(p) from public.manual_payments p
-  where p.hold_id = p_hold_id and p.customer_user_id = auth.uid();
+  select coalesce(pg_catalog.jsonb_agg(j order by created_at desc), '[]'::jsonb)
+  from (select private.manual_payment_json(p) as j, p.created_at from public.manual_payments p
+        where p.customer_user_id = auth.uid() order by p.created_at desc limit 20) as recent;
 $$;
 
 -- ---------------------------------------------------------------- owner
@@ -559,7 +567,7 @@ declare
   f text;
   v_customer text[] := array[
     'begin_manual_payment(uuid,uuid,boolean)', 'submit_manual_payment(uuid,text,numeric,text)',
-    'cancel_manual_payment(uuid)', 'get_manual_payment(uuid)',
+    'cancel_manual_payment(uuid)', 'list_my_manual_payments()',
     'admin_confirm_manual_payment(uuid,numeric,text)', 'admin_reject_manual_payment(uuid,text)',
     'admin_resolve_manual_reconciliation(uuid,text)',
     'admin_save_qr_account(uuid,text,text,text,boolean,integer)',
@@ -585,9 +593,9 @@ as $$ select private.submit_manual_payment(p_payment_id, p_payer_reference, p_re
 create function public.cancel_manual_payment(p_payment_id uuid) returns void
 language sql volatile security invoker set search_path = ''
 as $$ select private.cancel_manual_payment(p_payment_id); $$;
-create function public.get_manual_payment(p_hold_id uuid) returns jsonb
+create function public.list_my_manual_payments() returns jsonb
 language sql stable security invoker set search_path = ''
-as $$ select private.get_manual_payment(p_hold_id); $$;
+as $$ select private.list_my_manual_payments(); $$;
 create function public.admin_confirm_manual_payment(p_payment_id uuid, p_received_amount numeric, p_method text) returns jsonb
 language sql volatile security invoker set search_path = ''
 as $$ select private.admin_confirm_manual_payment(p_payment_id, p_received_amount, p_method); $$;
@@ -610,7 +618,7 @@ declare f text;
 begin
   foreach f in array array[
     'begin_manual_payment(uuid,uuid,boolean)', 'submit_manual_payment(uuid,text,numeric,text)',
-    'cancel_manual_payment(uuid)', 'get_manual_payment(uuid)',
+    'cancel_manual_payment(uuid)', 'list_my_manual_payments()',
     'admin_confirm_manual_payment(uuid,numeric,text)', 'admin_reject_manual_payment(uuid,text)',
     'admin_resolve_manual_reconciliation(uuid,text)',
     'admin_save_qr_account(uuid,text,text,text,boolean,integer)',

@@ -47,11 +47,18 @@ backend: Supabase `ofznfywgvkwlvxzahezd`.
 - [ ] Supabase → Authentication → Sign In / Providers → **Email** turned off (still on as of 2026-12-14; the site only offers Google).
 - [ ] Smoke test from `docs/deployment.md` passes on the deployed site.
 - [ ] Decide on going live with PayMongo (business verification, live keys).
+- [ ] Launch changes branch (`feature/launch-pricing-qr-payments`) reviewed; its three migrations pushed to hosted (see `docs/deployment.md` → "Launch changes").
+- [ ] Rates by time of day entered (e.g. 8 AM–4 PM ₱200, 4 PM–12 AM ₱300); closing time set to Midnight.
+- [ ] No-refund policy text written and reviewed (see owner guide, item 7, including the legal caution).
+- [ ] GCash QR uploaded (BDO when available); payment mode switched to QR; payment/verify windows confirmed by the owner.
+- [ ] One real ₱-small QR payment made, verified in the Desk, and the test booking cancelled.
 
 ## Known limitations
 
 - Online payment exists for court bookings only; paddle orders are pay-at-pickup.
-- Refunds, rescheduling and cancellations are owner-handled; customers have no self-service.
+- Refunds, rescheduling and cancellations are owner-handled; customers have no self-service except pasalo (hand a paid booking to another player).
+- QR payments are confirmed only by the owner; nothing notifies the owner except the Payments badge while the Desk is open. Customers see status updates by polling (20 s) on the booking page and in My Bookings.
+- QR proofs and QR images stay in Storage; nothing deletes old proofs yet.
 - Closures warn about overlapping bookings but never cancel or notify players automatically.
 - Analytics aggregate in the browser over at most 5,000 ledger rows per range (fine for one venue; move to a SQL view if exceeded).
 - No email/SMS notifications beyond PayMongo's own receipt.

@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { ArrowLeft, CalendarDays, Package, Repeat } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import {
-  cancelTransfer, createTransfer, fetchMyReservations, fetchMyTransfers, type MyReservation, type MyTransfer,
+  cancelTransfer, createTransfer, fetchMyManualPayments, fetchMyReservations, fetchMyTransfers,
+  type MyManualPayment, type MyReservation, type MyTransfer,
 } from '../../services/bookingService';
 import { fetchMyPaddleOrders, type MyPaddleOrder } from '../../services/paddleService';
 
@@ -91,6 +92,7 @@ export const MyBookingsPage: React.FC<{ onNavigateHome: () => void; onNavigateBo
   const [orders, setOrders] = useState<MyPaddleOrder[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [transfers, setTransfers] = useState<MyTransfer[]>([]);
+  const [payments, setPayments] = useState<MyManualPayment[]>([]);
   const [fresh, setFresh] = useState<{ reservationId: string; code: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -98,8 +100,9 @@ export const MyBookingsPage: React.FC<{ onNavigateHome: () => void; onNavigateBo
   useEffect(() => {
     if (!user) return;
     setError(null);
-    Promise.all([fetchMyReservations(user.id), fetchMyPaddleOrders(user.id), fetchMyTransfers()])
-      .then(([r, o, t]) => { setReservations(r); setOrders(o); setTransfers(t); })
+    Promise.all([fetchMyReservations(user.id), fetchMyPaddleOrders(user.id), fetchMyTransfers(),
+      fetchMyManualPayments().catch(() => [] as MyManualPayment[])])
+      .then(([r, o, t, m]) => { setReservations(r); setOrders(o); setTransfers(t); setPayments(m); })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not load your bookings.'));
   }, [user?.id]);
 
@@ -116,6 +119,12 @@ export const MyBookingsPage: React.FC<{ onNavigateHome: () => void; onNavigateBo
     }
   };
   const handedOver = transfers.filter((t) => t.status === 'accepted');
+  const openPayments = payments.filter((m) => ['submitted', 'partially_paid', 'rejected', 'needs_reconciliation'].includes(m.status)
+    || m.excess_status === 'to_return');
+  const PAYMENT_LABEL: Record<string, string> = {
+    submitted: 'Being checked by the venue', partially_paid: 'Partly paid: send the rest from the booking page',
+    rejected: 'Not accepted', needs_reconciliation: 'Hours were taken: money will be returned', confirmed: 'Confirmed',
+  };
 
   const now = Date.now();
   const upcoming = (reservations ?? [])
@@ -173,6 +182,26 @@ export const MyBookingsPage: React.FC<{ onNavigateHome: () => void; onNavigateBo
                 </div>
               )}
             </section>
+
+            {openPayments.length > 0 && (
+              <section className="space-y-3" aria-labelledby="payments-h">
+                <h2 id="payments-h" className="font-display font-bold text-lg">QR payments</h2>
+                <ul className="space-y-3">
+                  {openPayments.map((m) => (
+                    <li key={m.id} className="p-4 rounded-xl border border-neutral-200/80 dark:border-white/10 bg-white dark:bg-[#0E172A] text-sm space-y-1">
+                      <div className="font-display font-bold">
+                        {m.hold?.court_name} · {m.hold && manila(m.hold.starts_at, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                        <span className="ml-2 font-mono text-xs text-neutral-500">{m.payment_code}</span>
+                      </div>
+                      <div>{PAYMENT_LABEL[m.status] ?? m.status}{m.rejection_reason && `: ${m.rejection_reason}`}</div>
+                      {m.excess_status === 'to_return' && (
+                        <div className="text-amber-700 dark:text-amber-400">The venue owes you {peso(m.excess_php)} and will send it back.</div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
 
             {actionError && (
               <p role="alert" className="rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-950/20 px-4 py-3 text-sm text-rose-700 dark:text-rose-300">{actionError}</p>

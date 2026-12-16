@@ -357,3 +357,65 @@ export const fetchMyTransfers = () => call<MyTransfer[]>('list_my_reservation_tr
 export const previewTransfer = (code: string) => call<TransferPreview>('get_reservation_transfer', { p_code: code });
 export const acceptTransfer = (code: string) =>
   call<{ reservation_id: string; reference_code: string }>('accept_reservation_transfer', { p_code: code });
+
+// ---------------------------------------------------------------- manual QR payments
+
+export type PaymentMode = 'manual_qr' | 'paymongo' | 'off';
+
+export interface QrAccount {
+  id: string;
+  label: string;
+  account_name: string | null;
+  image_path: string;
+}
+
+export interface PaymentOptions {
+  payment_mode: PaymentMode;
+  manual_payment_window_minutes: number;
+  manual_verify_window_minutes: number;
+  qr_accounts: QrAccount[];
+}
+
+export interface MyManualPayment {
+  id: string;
+  hold_id: string;
+  amount_php: number;
+  payment_code: string;
+  status: 'awaiting_payment' | 'expired' | 'submitted' | 'partially_paid' | 'confirmed' | 'rejected' | 'needs_reconciliation';
+  qr_account: QrAccount | null;
+  received_total_php: number;
+  excess_php: number;
+  excess_status: 'none' | 'to_return' | 'returned';
+  rejection_reason: string | null;
+  reconciliation_reason: string | null;
+  submitted_at: string | null;
+  created_at: string;
+  reservation_reference: string | null;
+  receipts: { payer_reference: string; reported_amount_php: number; created_at: string }[];
+  hold: { court_name: string; starts_at: string; ends_at: string } | null;
+}
+
+export const fetchPaymentOptions = () => call<PaymentOptions>('get_payment_options');
+export const fetchMyManualPayments = () => call<MyManualPayment[]>('list_my_manual_payments');
+export const beginManualPayment = (holdId: string, qrAccountId: string) =>
+  call<MyManualPayment>('begin_manual_payment', { p_hold_id: holdId, p_qr_account_id: qrAccountId, p_policy_accepted: true });
+export const cancelManualPayment = (paymentId: string) => call<void>('cancel_manual_payment', { p_payment_id: paymentId });
+export const qrImageUrl = (path: string) =>
+  supabase ? supabase.storage.from('payment-qr').getPublicUrl(path).data.publicUrl : '';
+
+export const PROOF_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+
+// Uploads the screenshot into the customer's own folder, then records the receipt.
+export async function submitManualPayment(
+  payment: MyManualPayment, userId: string, reference: string, amountPhp: number, proof: File,
+): Promise<MyManualPayment> {
+  if (!supabase) throw new Error('Online booking is not configured yet.');
+  if (!PROOF_TYPES.includes(proof.type)) throw new Error('The screenshot must be a PNG, JPEG or WebP image.');
+  if (proof.size > 5 * 1024 * 1024) throw new Error('The screenshot must be 5 MB or smaller.');
+  const path = `${userId}/${payment.id}-${Date.now()}.${proof.type.split('/')[1]}`;
+  const { error } = await supabase.storage.from('payment-proofs').upload(path, proof, { contentType: proof.type });
+  if (error) throw new Error(error.message);
+  return call<MyManualPayment>('submit_manual_payment', {
+    p_payment_id: payment.id, p_payer_reference: reference, p_reported_amount: amountPhp, p_proof_path: path,
+  });
+}

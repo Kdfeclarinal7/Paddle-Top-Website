@@ -25,10 +25,10 @@ insert into public.court_slot_claims (court_id, slot_start_at, claim_source, hol
 values ('court-1', date_trunc('hour', now()) + interval '3 days', 'hold', '11111111-1111-4111-8111-111111111111');
 insert into public.payment_qr_accounts (id, label, image_path)
 values ('22222222-2222-4222-8222-222222222222', 'GCash', 'gcash.png');
-insert into public.manual_payments (id, hold_id, customer_user_id, amount_php, payment_code, qr_account_id,
+insert into public.manual_payments (id, hold_id, customer_user_id, customer_name, amount_php, payment_code, qr_account_id,
   status, policy_accepted_at, policy_text_snapshot)
 values ('33333333-3333-4333-8333-333333333333', '11111111-1111-4111-8111-111111111111',
-  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 300, 'PT-RACE', '22222222-2222-4222-8222-222222222222',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Ana', 300, 'PT-RACE', '22222222-2222-4222-8222-222222222222',
   'submitted', now(), 'No refunds.');
 SQL
 

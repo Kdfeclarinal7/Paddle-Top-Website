@@ -52,7 +52,7 @@ test.describe('owner operations (desktop)', () => {
 
   test('settings load and save', async ({ page }) => {
     await tab(page, 'Settings');
-    await expect(page.getByLabel('Hourly Court Rate (PHP)')).toHaveValue('500');
+    await expect(page.getByLabel('Default Hourly Rate (PHP)')).toHaveValue('500');
     const pickup = page.getByLabel('Paddle Pickup Window');
     await expect(pickup).toHaveValue('24');
     await pickup.fill('48');

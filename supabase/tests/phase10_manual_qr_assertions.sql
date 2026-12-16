@@ -201,7 +201,7 @@ set local role authenticated;
 -- B gets the rejection reason; a rejected reference can be used again.
 set local request.jwt.claim.sub = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 do $test$
-declare v jsonb := public.get_manual_payment((select id from ids where name = 'holdB'));
+declare v jsonb := public.list_my_manual_payments()->0;
 begin
   if v->>'status' <> 'rejected' or v->>'rejection_reason' <> 'No payment with this reference arrived' then
     raise exception 'customer should see the rejection reason: %', v; end if;

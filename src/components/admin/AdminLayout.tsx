@@ -11,7 +11,8 @@ import {
   ExternalLink,
   Sun,
   Moon,
-  LogOut
+  LogOut,
+  QrCode
 } from 'lucide-react';
 import { AdminViewTab } from '../../types/admin';
 import { Logo } from '../brand/Logo';
@@ -24,6 +25,7 @@ import { AdminPaddlesView } from './views/AdminPaddlesView';
 import { AdminTransactionsView } from './views/AdminTransactionsView';
 import { AdminAnalyticsView } from './views/AdminAnalyticsView';
 import { AdminSettingsView } from './views/AdminSettingsView';
+import { AdminPaymentsView } from './views/AdminPaymentsView';
 import { WalkInModal } from './modals/WalkInModal';
 
 interface AdminLayoutProps {
@@ -36,6 +38,7 @@ interface AdminLayoutProps {
 const navTabs = [
   { id: 'today' as AdminViewTab, label: 'Today (Live Desk)', icon: LayoutDashboard },
   { id: 'reservations' as AdminViewTab, label: 'Reservations', icon: CalendarDays },
+  { id: 'payments' as AdminViewTab, label: 'Payments', icon: QrCode },
   { id: 'closures' as AdminViewTab, label: 'Closures', icon: Ban },
   { id: 'paddles' as AdminViewTab, label: 'Paddles & Orders', icon: Package },
   { id: 'transactions' as AdminViewTab, label: 'Transactions', icon: ReceiptText },
@@ -56,7 +59,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const tabParam = params.get('tab') as AdminViewTab | null;
-      if (tabParam && ['today', 'reservations', 'closures', 'paddles', 'transactions', 'analytics', 'settings'].includes(tabParam)) {
+      if (tabParam && ['today', 'reservations', 'payments', 'closures', 'paddles', 'transactions', 'analytics', 'settings'].includes(tabParam)) {
         return tabParam;
       }
     }
@@ -108,6 +111,15 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     return computeCourtsStatus(reservations, closures);
   }, [refreshKey]);
   const courts = header.data ?? [];
+
+  // Badge: QR proofs waiting and money owed back, polled while the desk is open.
+  const [toVerify, setToVerify] = useState(0);
+  useEffect(() => {
+    const poll = () => void adminService.countPaymentsToVerify().then(setToVerify).catch(() => undefined);
+    poll();
+    const timer = window.setInterval(poll, 25000);
+    return () => window.clearInterval(timer);
+  }, [refreshKey]);
   const activeCourtsCount = courts.filter((c) => c.status === 'active' || c.status === 'ending_soon').length;
   const closedCourtsCount = courts.filter((c) => c.status === 'closed').length;
 
@@ -226,6 +238,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                     className={isActive ? 'text-[#84CC16]' : 'text-neutral-400 dark:text-neutral-500'}
                   />
                   <span>{tab.label}</span>
+                  {tab.id === 'payments' && toVerify > 0 && (
+                    <span className="min-w-5 h-5 px-1.5 rounded-full bg-amber-500 text-white text-[10px] font-bold flex items-center justify-center"
+                      aria-label={`${toVerify} to verify`}>{toVerify}</span>
+                  )}
                 </button>
               );
             })}
@@ -237,6 +253,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {activeTab === 'today' && <AdminTodayView onRefreshAll={handleRefreshAll} />}
         {activeTab === 'reservations' && <AdminReservationsView onRefreshAll={handleRefreshAll} />}
+        {activeTab === 'payments' && <AdminPaymentsView onRefreshAll={handleRefreshAll} />}
         {activeTab === 'closures' && <AdminClosuresView onRefreshAll={handleRefreshAll} />}
         {activeTab === 'paddles' && <AdminPaddlesView onRefreshAll={handleRefreshAll} />}
         {activeTab === 'transactions' && <AdminTransactionsView onRefreshAll={handleRefreshAll} />}

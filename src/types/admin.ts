@@ -4,6 +4,7 @@ import { PaddleProduct, PaddleOrder } from './paddle';
 export type AdminViewTab =
   | 'today'
   | 'reservations'
+  | 'payments'
   | 'walkins'
   | 'closures'
   | 'paddles'
@@ -132,6 +133,9 @@ export interface AdminVenueSettings {
   holdDurationMinutes: number | null;
   paddleOrderHoldHours: number | null;
   pasaloCutoffMinutes: number;
+  paymentMode: 'manual_qr' | 'paymongo' | 'off';
+  manualPaymentWindowMinutes: number;
+  manualVerifyWindowMinutes: number;
   venueName: string;
   venueAddress: string;
   venuePhone: string;

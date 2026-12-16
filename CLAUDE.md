@@ -32,7 +32,8 @@ owner-only desk at `/admin`.
 ## Rules
 
 - Never invent venue facts (address, phone, hours, rates, policies). They come from `venue_settings`, edited in the Owner Desk; unset values render nothing.
-- Payment status and amounts come only from PayMongo via the Edge Functions, never from the browser. No automatic refunds.
+- Payment status and amounts come only from PayMongo via the Edge Functions, or from an owner verifying a manual QR payment in the Owner Desk (`admin_confirm_manual_payment`), never from the browser. Prices come only from `private.price_for_range` (owner-edited `venue_rate_periods`). No automatic refunds; QR overpayments and payments that can't become bookings are marked `to_return` for the owner.
+- QR images and payment proofs live only in Supabase Storage (`payment-qr`, `payment-proofs`), uploaded through the app. Never put them in `public/`, `src/` or git.
 - Secrets (`PAYMONGO_SECRET_KEY`, `PAYMONGO_WEBHOOK_SECRET`, Supabase secret keys) live in Supabase function secrets only. Only `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` may appear in Vite env. Never commit `.env.local`.
 - Tests run only against the local stack or disposable containers. Never run test scripts, resets or unreviewed migrations against the hosted project.
 

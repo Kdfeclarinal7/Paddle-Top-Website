@@ -14,9 +14,16 @@ import {
   getCheckoutStatus,
   cancelCheckout,
   getHoldCheckout,
+  fetchPaymentOptions,
+  fetchMyManualPayments,
+  cancelManualPayment,
   type LiveBookingHold,
   type CheckoutResult,
+  type MyManualPayment,
+  type PaymentOptions,
 } from '../../services/bookingService';
+import { useVenueSettings } from '../../services/venueService';
+import { ManualPaymentPanel } from './ManualPaymentPanel';
 import { BookingConfirmationView } from './BookingConfirmationView';
 import { getTodayString, addDays } from '../../utils/dateUtils';
 import { DateSelector } from './DateSelector';
@@ -45,6 +52,11 @@ export const BookingPage: React.FC<BookingPageProps> = ({
   onNavigateBookings,
 }) => {
   const { user, loading: authLoading } = useAuth();
+  const venue = useVenueSettings();
+  const [paymentOptions, setPaymentOptions] = useState<PaymentOptions | null>(null);
+  const [manualPayment, setManualPayment] = useState<MyManualPayment | null>(null);
+  const [showQr, setShowQr] = useState(false);
+  const qrMode = paymentOptions?.payment_mode === 'manual_qr';
   const persistedSelection = useMemo(readPendingBooking, []);
   const initialCourtApplied = useRef(false);
 
@@ -263,6 +275,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({
 
   const handlePay = async () => {
     if (!activeHold || paying) return;
+    if (qrMode) { setShowQr(true); return; }
     setPaying(true);
     setBookingNotice(null);
     try {
@@ -321,6 +334,38 @@ export const BookingPage: React.FC<BookingPageProps> = ({
     }
   }, [authLoading, user?.id, requestHold]);
 
+  useEffect(() => {
+    void fetchPaymentOptions().then(setPaymentOptions).catch(() => setPaymentOptions(null));
+  }, []);
+
+  // Resume an unfinished QR payment (it outlives the hold while the owner verifies).
+  useEffect(() => {
+    if (!user || !qrMode) { setManualPayment(null); return; }
+    void fetchMyManualPayments().then((list) => {
+      const open = list.find((p) => ['submitted', 'partially_paid'].includes(p.status)
+        || (p.status === 'awaiting_payment' && p.hold_id === activeHold?.id));
+      setManualPayment((current) => current ?? open ?? null);
+    }).catch(() => undefined);
+  }, [user?.id, qrMode, activeHold?.id]);
+
+  const paymentId = manualPayment?.id;
+  const paymentStatus = manualPayment?.status;
+  useEffect(() => {
+    if (!paymentId || !['submitted', 'partially_paid', 'awaiting_payment'].includes(paymentStatus ?? '')) return;
+    const timer = window.setInterval(() => {
+      void fetchMyManualPayments().then((list) => {
+        const next = list.find((p) => p.id === paymentId);
+        if (!next) return;
+        setManualPayment(next);
+        if (next.status === 'confirmed' || next.status === 'rejected' || next.status === 'needs_reconciliation') {
+          setActiveHold(null);
+          void loadAvailability();
+        }
+      }).catch(() => undefined);
+    }, 20000);
+    return () => window.clearInterval(timer);
+  }, [paymentId, paymentStatus, loadAvailability]);
+
   const handleContinue = () => {
     if (!currentDraft || authLoading || isHoldBusy || activeHold) return;
     if (user) {
@@ -345,6 +390,11 @@ export const BookingPage: React.FC<BookingPageProps> = ({
     setBookingNotice(null);
     try {
       if (await retireCheckout()) return;
+      if (manualPayment?.status === 'awaiting_payment' && manualPayment.receipts.length === 0) {
+        await cancelManualPayment(manualPayment.id);
+        setManualPayment(null);
+        setShowQr(false);
+      }
       const status = await releaseBookingHold(activeHold.id);
       if (status === 'released' || status === 'expired' || status === 'not_found') {
         setActiveHold(null);
@@ -431,8 +481,9 @@ export const BookingPage: React.FC<BookingPageProps> = ({
           />
         )}
 
-        {activeHold && !checkoutResult && (
+        {activeHold && !checkoutResult && (!manualPayment || manualPayment.status === 'awaiting_payment') && (
           <ActiveHoldView
+            paymentMode={paymentOptions?.payment_mode ?? null}
             hold={activeHold}
             releasing={isHoldBusy}
             paying={paying}
@@ -440,6 +491,20 @@ export const BookingPage: React.FC<BookingPageProps> = ({
             onPay={() => void handlePay()}
             onRelease={() => void handleReleaseHold()}
             onExpired={handleExpiredHold}
+          />
+        )}
+
+        {qrMode && user && paymentOptions && (manualPayment || (activeHold && showQr)) && (
+          <ManualPaymentPanel
+            key={manualPayment?.id ?? activeHold?.id}
+            hold={activeHold}
+            payment={manualPayment}
+            options={paymentOptions}
+            venue={venue}
+            userId={user.id}
+            onChange={setManualPayment}
+            onViewBookings={onNavigateBookings}
+            onDone={() => { setManualPayment(null); setShowQr(false); setActiveHold(null); void loadAvailability(); }}
           />
         )}
 

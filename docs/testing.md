@@ -36,7 +36,10 @@ npx playwright test
 - Test users are local email/password fixtures created by `tests/e2e/local-stack.mjs`; the app itself only offers Google sign-in. The helper refuses any non-local Supabase URL.
 - Playwright starts Vite with the local stack's URL and publishable key, overriding `.env.local` without changing it.
 - Playwright reuses whatever already listens on :3000. If another checkout's dev server holds that port, run with `PW_PORT=3001` and serve the functions with an env file whose `SITE_URL` is `http://localhost:3001` (the checkout return URL).
-- The 7 skipped tests are intentional: the owner-desk operations and the desktop booking grid flow run in the desktop project only; the mobile project covers those pages with render checks.
+- The 10 skipped tests are intentional: the owner-desk operations, the desktop booking grid flows and the QR/pasalo flows run in the desktop project only; the mobile project covers those pages with render checks.
+- `supabase/config.toml` enables Storage (QR images and payment proofs). After pulling this change run `npx supabase stop && npx supabase start`, then `npx supabase db reset` (local only).
+- `tests/e2e/ui/qr-payments.spec.mjs` switches the local venue to time-of-day rates and QR mode, then restores the defaults (`setupVenue`): flat ₱500, 8 AM – midnight, PayMongo. It uploads a 1×1 test PNG as the QR image and as proofs.
+- The SQL runner fakes the parts of Supabase Storage the policies need (`storage.buckets`, `storage.objects`, `storage.foldername`).
 
 ## Simulated vs sandbox
 

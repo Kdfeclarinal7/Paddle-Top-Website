@@ -42,6 +42,25 @@ Migration 5 seeds five **hidden, unpriced** sample paddles (stock 0). They are n
 
 After applying, re-provision owners if this is a new project (`docs/auth-setup.md`), for the two approved accounts only.
 
+### Launch changes (pricing, pasalo, QR payments)
+
+Three new migrations, applied only after review, by the owner/developer:
+`20261216100000_time_based_pricing`, `20261216110000_pasalo_transfers`, `20261216120000_manual_qr_payments`.
+The QR migration creates the Storage buckets `payment-qr` and `payment-proofs` with their policies; no function
+redeploy is needed (the Edge Functions did not change). Nothing changes for customers until the owner acts:
+prices stay on the flat rate until rate bands are saved, and checkout stays on PayMongo until QR mode is switched on.
+
+```bash
+npx supabase link --project-ref ofznfywgvkwlvxzahezd
+npx supabase migration list            # remote must end at 20261214031457
+npx supabase db push --dry-run         # must list exactly the three files above
+npx supabase db push
+```
+
+Then merge the branch to `main` (Cloudflare redeploys the site). Deploy the site **after** the migrations: the new
+site calls RPCs the old database doesn't have. The old site keeps working against the new database; until the new
+site is live its estimate uses the opening hour's rate, while holds are always priced by the server.
+
 ## 2. Edge Functions and secrets
 
 See `docs/payments.md` → Configuration. Without PayMongo secrets the site works; online payment shows as unavailable.

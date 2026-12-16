@@ -4,6 +4,7 @@ import { AdminVenueSettings, RatePeriod } from '../../../types/admin';
 import { CourtId } from '../../../types';
 import { adminService, formatTimeDisplay, ratesCoverHours, useAsync } from '../../../services/adminService';
 import { AdminLoading, AdminNotice } from '../AdminStates';
+import { QrAccountsEditor } from '../QrAccountsEditor';
 
 interface AdminSettingsViewProps {
   onRefreshAll: () => void;
@@ -332,8 +333,51 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({ onRefreshA
             <label htmlFor="set-policy" className={labelClass}>Booking, Rain & Refund Policy</label>
             <textarea id="set-policy" rows={5} maxLength={5000} value={settings.policyText}
               onChange={(e) => set({ policyText: e.target.value })} className={inputClass} />
-            <p className="text-[11px] text-neutral-400 mt-1">Published on the Policies page. Have it reviewed before going live.</p>
+            <p className="text-[11px] text-neutral-400 mt-1">
+              Published on the Policies page; customers must accept it before paying by QR. Say plainly that cancellations,
+              no-shows and late arrivals are not refunded, that pasalo (handing the booking to another player) is allowed
+              until the cutoff, what happens if the venue has to cancel (rebook, or refund if rebooking isn't possible),
+              that payments which don't produce a booking are returned, and whether rescheduling is allowed.
+              Have it reviewed before going live.
+            </p>
           </div>
+        </div>
+
+        {/* Section 4: Online payment */}
+        <div className="p-6 rounded-2xl bg-white dark:bg-[#0A1220] border border-neutral-200 dark:border-white/5 shadow-sm space-y-4">
+          <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900 dark:text-white">Online Payment</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label htmlFor="set-pay-mode" className={labelClass}>Customers pay by</label>
+              <select id="set-pay-mode" value={settings.paymentMode} className={inputClass}
+                onChange={(e) => set({ paymentMode: e.target.value as AdminVenueSettings['paymentMode'] })}>
+                <option value="manual_qr">QR code (you verify each payment)</option>
+                <option value="paymongo">PayMongo checkout</option>
+                <option value="off">Off (no online payment)</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="set-pay-window" className={labelClass}>Time to pay</label>
+              <div className="flex items-center gap-2">
+                <input id="set-pay-window" type="number" min={5} max={120} required value={settings.manualPaymentWindowMinutes}
+                  onChange={(e) => set({ manualPaymentWindowMinutes: Number(e.target.value) })} className={`${inputClass} font-mono font-bold`} />
+                <span className="text-xs text-neutral-500 shrink-0">minutes</span>
+              </div>
+              <p className="text-[11px] text-neutral-400 mt-1">QR mode: how long the hours stay held after the QR code is shown.</p>
+            </div>
+            <div>
+              <label htmlFor="set-verify-window" className={labelClass}>Time to verify</label>
+              <div className="flex items-center gap-2">
+                <input id="set-verify-window" type="number" min={10} max={1440} required value={settings.manualVerifyWindowMinutes}
+                  onChange={(e) => set({ manualVerifyWindowMinutes: Number(e.target.value) })} className={`${inputClass} font-mono font-bold`} />
+                <span className="text-xs text-neutral-500 shrink-0">minutes</span>
+              </div>
+              <p className="text-[11px] text-neutral-400 mt-1">How long the hours stay held after the customer sends proof (never past the start time).</p>
+            </div>
+          </div>
+          <p className="text-[11px] text-neutral-400">
+            QR mode needs at least one QR account below and a booking policy above. Payments you have not verified never become bookings.
+          </p>
         </div>
 
         <div className="flex justify-end pt-2">
@@ -346,6 +390,15 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({ onRefreshA
           </button>
         </div>
       </form>
+
+      {/* QR accounts: saved one by one, separately from the form above */}
+      <div className="p-6 rounded-2xl bg-white dark:bg-[#0A1220] border border-neutral-200 dark:border-white/5 shadow-sm space-y-4">
+        <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900 dark:text-white">QR Payment Accounts</h3>
+        <p className="text-xs text-neutral-500 dark:text-neutral-400 -mt-2">
+          Upload the QR code from your GCash or bank app. Replace it any time; customers always see the latest image.
+        </p>
+        <QrAccountsEditor />
+      </div>
 
       {/* Courts */}
       <div className="p-6 rounded-2xl bg-white dark:bg-[#0A1220] border border-neutral-200 dark:border-white/5 shadow-sm space-y-4">

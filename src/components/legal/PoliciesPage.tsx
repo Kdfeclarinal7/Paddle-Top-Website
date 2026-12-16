@@ -7,6 +7,7 @@ import { useVenueSettings } from '../../services/venueService';
 export const PoliciesPage: React.FC<{ onNavigateHome: () => void }> = ({ onNavigateHome }) => {
   const venue = useVenueSettings();
   const contact = venue?.venue_email ?? venue?.venue_phone;
+  const qr = venue?.payment_mode === 'manual_qr';
 
   return (
     <main className="flex-1 min-h-screen pt-24 sm:pt-28 pb-24">
@@ -24,10 +25,16 @@ export const PoliciesPage: React.FC<{ onNavigateHome: () => void }> = ({ onNavig
           ) : (
             <p className="text-sm text-neutral-500 dark:text-neutral-400">The venue has not published its booking policy yet.</p>
           )}
-          <p className="text-sm text-neutral-700 dark:text-neutral-300">
-            Online court bookings are confirmed only after payment is verified by our payment provider.
-            Bookings cannot be changed or refunded online; please contact the venue.
-          </p>
+          {venue && venue.payment_mode !== 'off' && (
+            <p className="text-sm text-neutral-700 dark:text-neutral-300">
+              {qr
+                ? 'Online court bookings paid by QR are confirmed only after the venue has checked that your payment arrived. '
+                  + 'If you pay more than the price, or your payment cannot become a booking, the venue returns the money; it is never kept as credit.'
+                : 'Online court bookings are confirmed only after our payment provider (PayMongo) confirms your payment.'}
+              {' '}Bookings cannot be changed or refunded online. If you can't make it, you can hand your paid booking to
+              another player (pasalo) from My Bookings until {venue.pasalo_cutoff_minutes} minutes before it starts.
+            </p>
+          )}
         </section>
 
         <section className="space-y-3">
@@ -41,10 +48,18 @@ export const PoliciesPage: React.FC<{ onNavigateHome: () => void }> = ({ onNavig
               email (when you sign in), the court times you book, and the mobile number you give for paddle pickup.
               Walk-in customers may give a name and phone number at the desk.
             </p>
-            <p>
-              Payments are processed by PayMongo on its own secure checkout page. We never see or store your
-              card number, CVV or e-wallet credentials; we keep only the payment reference, amount and method.
-            </p>
+            {qr ? (
+              <p>
+                When you pay by QR you send the money from your own GCash or banking app. We keep the payment
+                reference, the amount and the screenshot you upload so the venue can check the payment; screenshots
+                are visible only to the venue. We never see your app login or PIN.
+              </p>
+            ) : (
+              <p>
+                Payments are processed by PayMongo on its own secure checkout page. We never see or store your
+                card number, CVV or e-wallet credentials; we keep only the payment reference, amount and method.
+              </p>
+            )}
             <p>
               Your information is used to manage reservations, pickups and payments, and is not sold or shared
               for marketing. Data is stored with our hosting providers (Supabase, Cloudflare).

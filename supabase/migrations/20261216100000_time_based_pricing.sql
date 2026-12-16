@@ -243,6 +243,8 @@ begin
 
   return pg_catalog.jsonb_build_object(
     'configured', true, 'message', null,
+    -- Kept for sites built before per-slot prices (they show it as an estimate only).
+    'hourly_rate_php', private.rate_for_hour(v_settings.opening_time),
     'hold_duration_minutes', v_settings.hold_duration_minutes,
     'courts', v_courts
   );
