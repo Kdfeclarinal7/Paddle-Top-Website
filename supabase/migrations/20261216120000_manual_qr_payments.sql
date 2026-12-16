@@ -385,9 +385,14 @@ begin
 
   -- Each review round covers the receipts sent since the last one; a second
   -- click on the same round must not count the same transfer twice.
-  if v_mp.status = 'partially_paid' and not exists (
-       select 1 from public.manual_payment_receipts where manual_payment_id = v_mp.id and received_amount_php is null) then
-    raise exception 'Already reviewed. Wait for the customer to send the rest'; end if;
+  if not exists (select 1 from public.manual_payment_receipts
+                 where manual_payment_id = v_mp.id and received_amount_php is null) then
+    if v_mp.status = 'partially_paid' then
+      raise exception 'Already reviewed. Wait for the customer to send the rest'; end if;
+    -- A part payment with no receipt could be counted again when its proof arrives.
+    if v_mp.received_total_php + p_received_amount < v_mp.amount_php then
+      raise exception 'Ask the customer to send the reference and screenshot first'; end if;
+  end if;
   update public.manual_payment_receipts r set received_amount_php =
       case when r.id = (select id from public.manual_payment_receipts where manual_payment_id = v_mp.id
                           and received_amount_php is null order by created_at desc limit 1)

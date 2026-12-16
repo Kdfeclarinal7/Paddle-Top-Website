@@ -20,7 +20,8 @@ Status: implemented and tested on the local stack (SQL assertions, concurrency, 
    A lapsed hold is not revived.
 3. Owner → **Payments**: types the amount that actually arrived (`admin_confirm_manual_payment`):
    - below the price → `partially_paid`; the customer submits a top-up with a second reference. Confirm is refused
-     until that new receipt arrives, so one transfer is never counted twice;
+     until that new receipt arrives, and a part payment can't be confirmed before its first proof arrives, so one
+     transfer is never counted twice;
    - price or more → same slot checks as `payment_record_paid`; confirmed reservation, one ledger row for the
      **price** (method `gcash`/`bank_transfer`, `recorded_by` = owner), excess marked `to_return`;
    - hours gone / start passed / court closed → `needs_reconciliation`, whole amount `to_return`, hold released.

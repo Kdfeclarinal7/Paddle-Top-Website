@@ -116,7 +116,8 @@ begin
   v_code := pg_catalog.upper(pg_catalog.substr(pg_catalog.md5(
     gen_random_uuid()::text || gen_random_uuid()::text), 1, 16));
   insert into public.reservation_transfers (reservation_id, from_user_id, from_name, token_hash, expires_at)
-  values (v_res.id, v_user, v_res.customer_name, private.transfer_token_hash(v_code),
+  -- Not customer_name: for a nameless online customer that holds their email.
+  values (v_res.id, v_user, private.user_display_name(v_user), private.transfer_token_hash(v_code),
     v_res.starts_at - (select pasalo_cutoff_minutes from public.venue_settings where id = 1) * interval '1 minute')
   returning * into v_transfer;
 

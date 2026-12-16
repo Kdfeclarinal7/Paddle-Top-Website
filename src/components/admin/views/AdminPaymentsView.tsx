@@ -69,7 +69,8 @@ const PaymentCard: React.FC<{ p: AdminManualPayment; onDone: () => void }> = ({ 
             <li key={r.id} className="flex flex-wrap items-center gap-x-3">
               <span className="font-mono font-semibold">Ref {r.payer_reference}</span>
               <span>says {formatCurrencyPHP(r.reported_amount_php)}</span>
-              {r.received_amount_php != null && <span className="text-emerald-700 dark:text-emerald-400">you received {formatCurrencyPHP(r.received_amount_php)}</span>}
+              {/* 0 = counted in a later receipt of the same review */}
+              {r.received_amount_php != null && r.received_amount_php > 0 && <span className="text-emerald-700 dark:text-emerald-400">you received {formatCurrencyPHP(r.received_amount_php)}</span>}
               <span className="text-neutral-500">{when(r.created_at)}</span>
               <button type="button" className="underline font-semibold" onClick={() => openProof(r.proof_path)}>View screenshot</button>
             </li>

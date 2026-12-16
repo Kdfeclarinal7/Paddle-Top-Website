@@ -126,6 +126,8 @@ select pg_temp.expect_error($$select public.submit_manual_payment((select id fro
   'Upload a screenshot of your payment first');
 select pg_temp.expect_error($$select public.submit_manual_payment((select id from ids where name = 'payA'), 'x', 300, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/p1.png')$$,
   'Enter the reference number%');
+select pg_temp.expect_error($$select public.submit_manual_payment((select id from ids where name = 'payA'), '- - -a', 300, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/p1.png')$$,
+  'Enter the reference number%');
 select public.submit_manual_payment((select id from ids where name = 'payA'), 'GC123456', 300, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/p1.png');
 do $test$
 begin
@@ -181,6 +183,17 @@ select pg_temp.expect_error($$select public.admin_resolve_manual_reconciliation(
 select public.admin_resolve_manual_reconciliation((select id from ids where name = 'payA'), 'Sent ₱50 back by GCash');
 select pg_temp.expect_error($$select public.admin_resolve_manual_reconciliation((select id from ids where name = 'payA'), 'again')$$, 'Nothing is waiting to be returned%');
 
+-- ---------------------------------------------------------------- QR refuses a hold that started a PayMongo checkout
+
+set local request.jwt.claim.sub = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+insert into ids select 'holdD', (public.create_booking_hold('court-1', current_date + 3, '08:00', '09:00')->>'id')::uuid;
+reset role;
+insert into public.payment_checkouts (hold_id, customer_user_id, amount_php)
+  values ((select id from ids where name = 'holdD'), 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 200);
+set local role authenticated;
+select pg_temp.expect_error($$select public.begin_manual_payment((select id from ids where name = 'holdD'), (select id from ids where name = 'acct'), true)$$,
+  'This hold already has an online checkout');
+
 -- ---------------------------------------------------------------- cancel releases the hold (no free re-holding)
 
 set local request.jwt.claim.sub = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -188,7 +201,14 @@ insert into ids select 'holdC', (public.create_booking_hold('court-4', current_d
 select public.cancel_manual_payment((public.begin_manual_payment((select id from ids where name = 'holdC'), (select id from ids where name = 'acct'), true)->>'id')::uuid);
 select pg_temp.expect_error($$select public.begin_manual_payment((select id from ids where name = 'holdC'), (select id from ids where name = 'acct'), true)$$,
   'This hold has expired%');
-set local request.jwt.claim.sub = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+reset role;
+do $test$
+begin
+  if (select status from public.booking_holds where id = (select id from ids where name = 'holdC')) <> 'released'
+     or exists (select 1 from public.court_slot_claims where hold_id = (select id from ids where name = 'holdC')) then
+    raise exception 'cancel must release the hold and its hours'; end if;
+end $test$;
+set local role authenticated;
 
 -- ---------------------------------------------------------------- B: rejection releases the hold
 
@@ -196,6 +216,18 @@ set local request.jwt.claim.sub = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 insert into ids select 'holdB', (public.create_booking_hold('court-2', current_date + 3, '10:00', '11:00')->>'id')::uuid;
 insert into ids select 'payB', (public.begin_manual_payment((select id from ids where name = 'holdB'), (select id from ids where name = 'acct'), true)->>'id')::uuid;
 select public.submit_manual_payment((select id from ids where name = 'payB'), 'BDO-0001', 300, 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/p1.png');
+-- More proofs while waiting for review must not extend the hold again.
+reset role;
+update public.booking_holds set expires_at = now() + interval '5 minutes' where id = (select id from ids where name = 'holdB');
+set local role authenticated;
+select public.submit_manual_payment((select id from ids where name = 'payB'), 'BDO-0002', 300, 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/p2.png');
+reset role;
+do $test$
+begin
+  if (select expires_at from public.booking_holds where id = (select id from ids where name = 'holdB')) > now() + interval '5 minutes' then
+    raise exception 'a repeat proof must not extend the hold'; end if;
+end $test$;
+set local role authenticated;
 select pg_temp.expect_error($$select public.cancel_manual_payment((select id from ids where name = 'payB'))$$, '%can no longer be cancelled');
 
 set local request.jwt.claim.sub = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
@@ -223,6 +255,11 @@ end $test$;
 
 insert into ids select 'holdB2', (public.create_booking_hold('court-3', current_date + 3, '18:00', '19:00')->>'id')::uuid;
 insert into ids select 'payB2', (public.begin_manual_payment((select id from ids where name = 'holdB2'), (select id from ids where name = 'acct'), true)->>'id')::uuid;
+-- A part payment with no proof yet would be counted twice once the proof arrives.
+set local request.jwt.claim.sub = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+select pg_temp.expect_error($$select public.admin_confirm_manual_payment((select id from ids where name = 'payB2'), 100, 'gcash')$$,
+  'Ask the customer to send the reference and screenshot first');
+set local request.jwt.claim.sub = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 select public.submit_manual_payment((select id from ids where name = 'payB2'), 'BDO-0001', 300, 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/p2.png');
 reset role;
 update public.booking_holds set created_at = now() - interval '3 hours', expires_at = now() - interval '1 minute'
@@ -243,6 +280,30 @@ begin
   if (select count(*) from public.court_reservations where customer_user_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb') <> 0 then
     raise exception 'no double booking'; end if;
 end $test$;
+
+-- ---------------------------------------------------------------- B: court closed while the hold is still active
+
+set local request.jwt.claim.sub = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+insert into ids select 'holdB3', (public.create_booking_hold('court-2', current_date + 3, '12:00', '13:00')->>'id')::uuid;
+insert into ids select 'payB3', (public.begin_manual_payment((select id from ids where name = 'holdB3'), (select id from ids where name = 'acct'), true)->>'id')::uuid;
+select public.submit_manual_payment((select id from ids where name = 'payB3'), 'BDO-0003', 300, 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/p1.png');
 reset role;
+insert into public.court_closures (scope, court_id, reason, starts_at, ends_at)
+  select 'single_court', 'court-2', 'Leak', starts_at, ends_at from public.booking_holds where id = (select id from ids where name = 'holdB3');
+set local role authenticated;
+set local request.jwt.claim.sub = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+do $test$
+declare v jsonb := public.admin_confirm_manual_payment((select id from ids where name = 'payB3'), 300, 'gcash');
+begin
+  if v->>'status' <> 'needs_reconciliation' or v->>'reconciliation_reason' <> 'court_closed' then
+    raise exception 'a closed court must send the payment to reconciliation: %', v; end if;
+end $test$;
+reset role;
+do $test$
+begin
+  if (select status from public.booking_holds where id = (select id from ids where name = 'holdB3')) <> 'released'
+     or exists (select 1 from public.court_slot_claims where hold_id = (select id from ids where name = 'holdB3')) then
+    raise exception 'reconciliation must release an active hold and its hours'; end if;
+end $test$;
 
 rollback;

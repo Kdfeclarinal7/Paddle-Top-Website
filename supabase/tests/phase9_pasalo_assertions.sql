@@ -32,6 +32,8 @@ from (values
   ('22222222-2222-4222-8222-222222222222'::uuid, 'PT-R2', date_trunc('hour', now()) + interval '4 days'),
   ('33333333-3333-4333-8333-333333333333'::uuid, 'PT-R3', now() + interval '30 minutes'),
   ('44444444-4444-4444-8444-444444444444'::uuid, 'PT-R4', now() + interval '3 hours')) as v(id, ref, starts);
+-- A nameless online customer's booking stores their email as the name; transfers must not show it.
+update public.court_reservations set customer_name = 'a@example.test' where id = '22222222-2222-4222-8222-222222222222';
 insert into public.financial_transactions (reference_code, transaction_type, reservation_id, amount_php, payment_method, payment_status)
 values ('TXN-R1', 'court_booking', '11111111-1111-4111-8111-111111111111', 300, 'gcash', 'paid');
 -- An unpaid walk-in can never be transferred.
@@ -138,6 +140,11 @@ begin
   end loop;
 end $test$;
 select pg_temp.expect_error($$select public.create_reservation_transfer('22222222-2222-4222-8222-222222222222')$$, 'A booking can have at most 3 transfer codes');
+do $test$
+begin
+  if exists (select 1 from public.reservation_transfers where from_name like '%@%') then
+    raise exception 'a transfer must not carry the sender email'; end if;
+end $test$;
 select pg_temp.expect_error($$select public.cancel_reservation_transfer(gen_random_uuid())$$, 'No open transfer code to cancel');
 
 -- ---------------------------------------------------------------- cutoff applies at accept time
