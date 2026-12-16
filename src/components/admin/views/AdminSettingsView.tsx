@@ -278,6 +278,23 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({ onRefreshA
               </div>
               <p className="text-[11px] text-neutral-400 mt-1">Unpaid online paddle orders not picked up in time are cancelled and their stock returns to the shop.</p>
             </div>
+            <div>
+              <label htmlFor="set-pasalo" className={labelClass}>Pasalo Cutoff</label>
+              <div className="flex items-center gap-2">
+                <input
+                  id="set-pasalo"
+                  type="number"
+                  min={0}
+                  max={1440}
+                  required
+                  value={settings.pasaloCutoffMinutes}
+                  onChange={(e) => set({ pasaloCutoffMinutes: Number(e.target.value) })}
+                  className={`${inputClass} font-mono font-bold`}
+                />
+                <span className="text-xs text-neutral-500 shrink-0">minutes</span>
+              </div>
+              <p className="text-[11px] text-neutral-400 mt-1">Players can hand a paid booking to someone else (pasalo) until this long before it starts.</p>
+            </div>
           </div>
         </div>
 

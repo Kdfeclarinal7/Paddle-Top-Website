@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { CircleCheckBig, Clock, TriangleAlert, X } from 'lucide-react';
 import { AdminPaymentMethod, AdminReservation } from '../../../types/admin';
-import { adminService, formatCurrencyPHP, paymentMethodLabel, PAYMENT_METHOD_LABELS } from '../../../services/adminService';
+import { adminService, formatCurrencyPHP, formatTimeDisplay, manilaDate, manilaTime, paymentMethodLabel, PAYMENT_METHOD_LABELS } from '../../../services/adminService';
 import { ExtendSessionModal } from './ExtendSessionModal';
 
 interface ReservationDetailModalProps {
@@ -128,6 +128,12 @@ export const ReservationDetailModal: React.FC<ReservationDetailModalProps> = ({
                 {reservation.customerEmail && (
                   <span className="text-xs text-neutral-500 dark:text-neutral-500 block truncate">
                     {reservation.customerEmail}
+                  </span>
+                )}
+                {reservation.transfer && (
+                  <span className="text-xs text-amber-700 dark:text-amber-400 block mt-1">
+                    Transferred from {reservation.transfer.fromName} → {reservation.transfer.toName}
+                    {' · '}{manilaDate(reservation.transfer.acceptedAt)} {formatTimeDisplay(manilaTime(reservation.transfer.acceptedAt))}
                   </span>
                 )}
               </div>

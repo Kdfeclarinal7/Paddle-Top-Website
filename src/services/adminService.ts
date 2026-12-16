@@ -88,8 +88,9 @@ interface ReservationRow {
   origin: 'online' | 'walk_in'; status: ReservationStatus; payment_status: AdminReservation['paymentStatus'];
   total_price_php: number | string; notes: string | null; created_at: string;
   courts: { name: string } | null; financial_transactions: TxRow[] | null;
+  reservation_transfers: { from_name: string; to_name: string | null; status: string; accepted_at: string | null }[] | null;
 }
-const RES_SELECT = '*, courts(name), financial_transactions(*)';
+const RES_SELECT = '*, courts(name), financial_transactions(*), reservation_transfers(from_name, to_name, status, accepted_at)';
 
 function mapReservation(r: ReservationRow): AdminReservation {
   const startTime = manilaTime(r.starts_at);
@@ -97,6 +98,7 @@ function mapReservation(r: ReservationRow): AdminReservation {
   const endTime = manilaTime(r.ends_at).replace(/^00:/, '24:');
   const txs = r.financial_transactions ?? [];
   const paid = txs.find((t) => t.payment_status === 'paid');
+  const transfer = r.reservation_transfers?.find((t) => t.status === 'accepted');
   return {
     id: r.id,
     referenceCode: r.reference_code,
@@ -120,6 +122,7 @@ function mapReservation(r: ReservationRow): AdminReservation {
     createdAt: r.created_at,
     startsAt: r.starts_at,
     endsAt: r.ends_at,
+    transfer: transfer ? { fromName: transfer.from_name, toName: transfer.to_name ?? '', acceptedAt: transfer.accepted_at ?? '' } : undefined,
   };
 }
 
@@ -294,6 +297,7 @@ export const adminService = {
       maxBookingDaysAhead: s?.max_booking_days_ahead ?? null,
       holdDurationMinutes: s?.hold_duration_minutes ?? null,
       paddleOrderHoldHours: s?.paddle_order_hold_hours ?? null,
+      pasaloCutoffMinutes: s?.pasalo_cutoff_minutes ?? 60,
       venueName: s?.venue_name ?? '',
       venueAddress: s?.venue_address ?? '',
       venuePhone: s?.venue_phone ?? '',
@@ -316,6 +320,7 @@ export const adminService = {
       p_periods: s.ratePeriods.map((p) => ({ start_time: p.startTime, end_time: p.endTime, hourly_rate_php: p.ratePHP })),
     });
     await rpc('admin_set_paddle_order_hold_hours', { p_hours: s.paddleOrderHoldHours });
+    await rpc('admin_set_pasalo_cutoff_minutes', { p_minutes: s.pasaloCutoffMinutes });
   },
 
   async getCourts(): Promise<{ id: CourtId; name: string; enabled: boolean }[]> {

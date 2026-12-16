@@ -12,6 +12,7 @@ export interface VenueSettings {
   min_booking_lead_minutes: number | null;
   hold_duration_minutes: number | null;
   paddle_order_hold_hours: number | null;
+  pasalo_cutoff_minutes: number;
   venue_address: string | null;
   venue_phone: string | null;
   venue_email: string | null;

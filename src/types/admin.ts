@@ -73,6 +73,7 @@ export interface AdminReservation {
   createdAt: string;
   startsAt: string;
   endsAt: string;
+  transfer?: { fromName: string; toName: string; acceptedAt: string }; // accepted pasalo
 }
 
 export type ClosureScope = 'single_court' | 'all_courts';
@@ -130,6 +131,7 @@ export interface AdminVenueSettings {
   maxBookingDaysAhead: number | null;
   holdDurationMinutes: number | null;
   paddleOrderHoldHours: number | null;
+  pasaloCutoffMinutes: number;
   venueName: string;
   venueAddress: string;
   venuePhone: string;

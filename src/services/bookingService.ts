@@ -315,3 +315,45 @@ export async function fetchMyReservations(userId: string): Promise<MyReservation
   if (error) throw new Error(error.message);
   return (data ?? []) as unknown as MyReservation[];
 }
+
+// ---------------------------------------------------------------- pasalo (booking transfer)
+
+export interface MyTransfer {
+  id: string;
+  reservation_id: string;
+  status: 'open' | 'accepted' | 'cancelled' | 'expired';
+  to_first_name: string | null;
+  created_at: string;
+  expires_at: string;
+  accepted_at: string | null;
+  reference_code: string;
+  starts_at: string;
+  ends_at: string;
+  court_name: string;
+}
+
+export interface TransferPreview {
+  status: MyTransfer['status'];
+  from_first_name: string;
+  is_mine: boolean;
+  court_name: string;
+  starts_at: string;
+  ends_at: string;
+  expires_at: string;
+  problem: string | null;
+}
+
+async function call<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
+  if (!supabase) throw new Error('Online booking is not configured yet.');
+  const { data, error } = await supabase.rpc(fn, args);
+  if (error) throw new Error(error.message);
+  return data as T;
+}
+
+export const createTransfer = (reservationId: string) =>
+  call<{ id: string; code: string; expires_at: string }>('create_reservation_transfer', { p_reservation_id: reservationId });
+export const cancelTransfer = (transferId: string) => call<void>('cancel_reservation_transfer', { p_transfer_id: transferId });
+export const fetchMyTransfers = () => call<MyTransfer[]>('list_my_reservation_transfers');
+export const previewTransfer = (code: string) => call<TransferPreview>('get_reservation_transfer', { p_code: code });
+export const acceptTransfer = (code: string) =>
+  call<{ reservation_id: string; reference_code: string }>('accept_reservation_transfer', { p_code: code });
