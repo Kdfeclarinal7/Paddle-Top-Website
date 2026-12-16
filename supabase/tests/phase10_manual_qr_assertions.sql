@@ -142,9 +142,12 @@ begin
     raise exception 'underpayment should be partially_paid: %', v; end if;
   if exists (select 1 from public.court_reservations) then raise exception 'no booking before full payment'; end if;
 end $test$;
+-- A second click on the same transfer must not count it again.
+select pg_temp.expect_error($$select public.admin_confirm_manual_payment((select id from ids where name = 'payA'), 300, 'gcash')$$,
+  'Already reviewed%');
 
 set local request.jwt.claim.sub = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-select pg_temp.expect_error($$select public.submit_manual_payment((select id from ids where name = 'payA'), ' gc123456 ', 300, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/p2.png')$$,
+select pg_temp.expect_error($$select public.submit_manual_payment((select id from ids where name = 'payA'), ' gc 1234-56 ', 300, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/p2.png')$$,
   'This reference number has already been submitted');
 select public.submit_manual_payment((select id from ids where name = 'payA'), 'GC999999', 300, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/p2.png');
 
@@ -177,6 +180,15 @@ select pg_temp.expect_error($$select public.admin_confirm_manual_payment((select
 select pg_temp.expect_error($$select public.admin_resolve_manual_reconciliation((select id from ids where name = 'payA'), '')$$, 'Describe how the money was returned%');
 select public.admin_resolve_manual_reconciliation((select id from ids where name = 'payA'), 'Sent ₱50 back by GCash');
 select pg_temp.expect_error($$select public.admin_resolve_manual_reconciliation((select id from ids where name = 'payA'), 'again')$$, 'Nothing is waiting to be returned%');
+
+-- ---------------------------------------------------------------- cancel releases the hold (no free re-holding)
+
+set local request.jwt.claim.sub = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+insert into ids select 'holdC', (public.create_booking_hold('court-4', current_date + 3, '20:00', '21:00')->>'id')::uuid;
+select public.cancel_manual_payment((public.begin_manual_payment((select id from ids where name = 'holdC'), (select id from ids where name = 'acct'), true)->>'id')::uuid);
+select pg_temp.expect_error($$select public.begin_manual_payment((select id from ids where name = 'holdC'), (select id from ids where name = 'acct'), true)$$,
+  'This hold has expired%');
+set local request.jwt.claim.sub = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 
 -- ---------------------------------------------------------------- B: rejection releases the hold
 
@@ -226,6 +238,8 @@ begin
   if v->>'status' <> 'needs_reconciliation' or v->>'reconciliation_reason' <> 'slot_unavailable'
      or (v->>'excess_php')::numeric <> 300 or v->>'excess_status' <> 'to_return' then
     raise exception 'a payment for hours that are gone must be returned in full: %', v; end if;
+  if (select status from public.booking_holds where id = (select id from ids where name = 'holdB2')) = 'active' then
+    raise exception 'a payment that cannot become a booking must not keep the hold'; end if;
   if (select count(*) from public.court_reservations where customer_user_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb') <> 0 then
     raise exception 'no double booking'; end if;
 end $test$;

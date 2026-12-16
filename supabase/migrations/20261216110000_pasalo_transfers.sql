@@ -57,7 +57,8 @@ language sql stable security definer
 set search_path = ''
 as $$
   select coalesce(nullif(pg_catalog.btrim(u.raw_user_meta_data->>'full_name'), ''),
-                  nullif(pg_catalog.btrim(u.raw_user_meta_data->>'name'), ''), u.email, 'Player')
+                  -- Never the email: the other party of a transfer can read this name.
+                  nullif(pg_catalog.btrim(u.raw_user_meta_data->>'name'), ''), 'Player')
   from auth.users as u where u.id = p_user;
 $$;
 revoke all on function private.user_display_name(uuid) from public, anon, authenticated;

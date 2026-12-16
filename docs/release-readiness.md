@@ -59,6 +59,7 @@ backend: Supabase `ofznfywgvkwlvxzahezd`.
 - Refunds, rescheduling and cancellations are owner-handled; customers have no self-service except pasalo (hand a paid booking to another player).
 - QR payments are confirmed only by the owner; nothing notifies the owner except the Payments badge while the Desk is open. Customers see status updates by polling (20 s) on the booking page and in My Bookings.
 - QR proofs and QR images stay in Storage; nothing deletes old proofs yet.
+- `payment_mode` is enforced only on the QR side: the PayMongo Edge Function does not check it, so a customer calling it directly while the mode is `manual_qr` could still start a PayMongo checkout if PayMongo secrets are set. Today they are not set on the hosted project, so it fails closed. QR refuses a hold that already has a PayMongo checkout; the reverse is not checked. Even if both were paid, the slot claim allows one booking and the other payment lands in reconciliation, never a double booking.
 - Closures warn about overlapping bookings but never cancel or notify players automatically.
 - Analytics aggregate in the browser over at most 5,000 ledger rows per range (fine for one venue; move to a SQL view if exceeded).
 - No email/SMS notifications beyond PayMongo's own receipt.

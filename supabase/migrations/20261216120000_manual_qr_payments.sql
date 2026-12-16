@@ -81,8 +81,10 @@ create table public.manual_payment_receipts (
   rejected boolean not null default false,
   created_at timestamptz not null default now()
 );
+-- Compared without spaces/punctuation: apps print the same reference as "1234 567 891234".
 create unique index manual_payment_receipts_reference_key
-  on public.manual_payment_receipts (pg_catalog.lower(pg_catalog.btrim(payer_reference))) where not rejected;
+  on public.manual_payment_receipts (pg_catalog.regexp_replace(pg_catalog.upper(payer_reference), '[^A-Z0-9]', '', 'g'))
+  where not rejected;
 create index manual_payment_receipts_payment_idx on public.manual_payment_receipts(manual_payment_id);
 
 -- Owner reads tables directly; customers only through the RPCs below, which
@@ -238,8 +240,10 @@ begin
     raise exception 'Please read and accept the booking policy first'; end if;
   if v_hold.status <> 'active' or v_hold.expires_at <= clock_timestamp() then
     raise exception 'This hold has expired. Please select your hours again.'; end if;
-  if exists (select 1 from public.payment_checkouts c where c.hold_id = p_hold_id and c.provider_checkout_id is not null) then
+  if exists (select 1 from public.payment_checkouts c where c.hold_id = p_hold_id) then
     raise exception 'This hold already has an online checkout'; end if;
+  if v_hold.total_price_php <= 0 then
+    raise exception 'This booking has no price to pay; please contact the venue'; end if;
 
   insert into public.manual_payments (hold_id, customer_user_id, customer_name, customer_email, amount_php,
     payment_code, qr_account_id, policy_accepted_at, policy_text_snapshot)
@@ -281,7 +285,8 @@ begin
 
   if v_mp.status not in ('awaiting_payment', 'submitted', 'partially_paid') then
     raise exception 'This payment can no longer be updated'; end if;
-  if v_ref !~ '^[A-Za-z0-9 -]{4,64}$' then
+  if v_ref !~ '^[A-Za-z0-9 -]{4,64}$'
+     or pg_catalog.length(pg_catalog.regexp_replace(v_ref, '[^A-Za-z0-9]', '', 'g')) < 4 then
     raise exception 'Enter the reference number from your payment receipt'; end if;
   if p_reported_amount is null or p_reported_amount <= 0 or p_reported_amount > 1000000 then
     raise exception 'Enter the amount you sent'; end if;
@@ -296,32 +301,44 @@ begin
     raise exception 'This reference number has already been submitted';
   end;
 
+  -- Keep the hours for the owner to verify, never past the booking's start.
+  -- Only a new review round extends (more proofs while waiting don't), and a
+  -- lapsed hold is not revived: confirmation then re-checks the hours.
+  if v_mp.status <> 'submitted' then
+    select manual_verify_window_minutes into v_verify from public.venue_settings where id = 1;
+    update public.booking_holds set expires_at = greatest(expires_at, least(starts_at,
+        clock_timestamp() + v_verify * interval '1 minute'))
+      where id = v_mp.hold_id and status = 'active' and expires_at > clock_timestamp();
+  end if;
+
   update public.manual_payments set status = 'submitted', payer_reference = v_ref, proof_path = p_proof_path,
       submitted_at = pg_catalog.now(), updated_at = pg_catalog.now()
     where id = v_mp.id returning * into v_mp;
-
-  -- Keep the hours for the owner to verify, never past the booking's start.
-  -- A lapsed hold is not revived: confirmation then re-checks the hours.
-  select manual_verify_window_minutes into v_verify from public.venue_settings where id = 1;
-  update public.booking_holds set expires_at = greatest(expires_at, least(starts_at,
-      clock_timestamp() + v_verify * interval '1 minute'))
-    where id = v_mp.hold_id and status = 'active' and expires_at > clock_timestamp();
   return private.manual_payment_json(v_mp);
 end;
 $$;
 
--- Back out before anything was submitted (e.g. to pick another method).
+-- Back out before anything was submitted. Also releases the hold, so
+-- cancel + begin can't be repeated to keep a court held for free.
 create function private.cancel_manual_payment(p_payment_id uuid)
 returns void
 language plpgsql volatile security definer
 set search_path = ''
 as $$
+declare
+  v_hold public.booking_holds%rowtype;
 begin
   if auth.uid() is null then raise exception 'Sign in is required'; end if;
+  select h.* into v_hold from public.booking_holds h
+    join public.manual_payments p on p.hold_id = h.id
+    where p.id = p_payment_id and p.customer_user_id = auth.uid();
+  if found then perform private.lock_court(v_hold.court_id); end if;
   delete from public.manual_payments
     where id = p_payment_id and customer_user_id = auth.uid() and status = 'awaiting_payment'
       and not exists (select 1 from public.manual_payment_receipts r where r.manual_payment_id = p_payment_id);
   if not found then raise exception 'This payment was already submitted and can no longer be cancelled'; end if;
+  delete from public.court_slot_claims where hold_id = v_hold.id and claim_source = 'hold';
+  update public.booking_holds set status = 'released' where id = v_hold.id and status = 'active';
 end;
 $$;
 
@@ -366,9 +383,16 @@ begin
   if v_mp.status not in ('awaiting_payment', 'submitted', 'partially_paid') then
     raise exception 'This payment is already %', pg_catalog.replace(v_mp.status, '_', ' '); end if;
 
-  update public.manual_payment_receipts set received_amount_php = coalesce(received_amount_php, 0) + p_received_amount
-    where id = (select id from public.manual_payment_receipts where manual_payment_id = v_mp.id
-                order by created_at desc limit 1);
+  -- Each review round covers the receipts sent since the last one; a second
+  -- click on the same round must not count the same transfer twice.
+  if v_mp.status = 'partially_paid' and not exists (
+       select 1 from public.manual_payment_receipts where manual_payment_id = v_mp.id and received_amount_php is null) then
+    raise exception 'Already reviewed. Wait for the customer to send the rest'; end if;
+  update public.manual_payment_receipts r set received_amount_php =
+      case when r.id = (select id from public.manual_payment_receipts where manual_payment_id = v_mp.id
+                          and received_amount_php is null order by created_at desc limit 1)
+           then p_received_amount else 0 end
+    where r.manual_payment_id = v_mp.id and r.received_amount_php is null;
   v_total := v_mp.received_total_php + p_received_amount;
 
   if v_total < v_mp.amount_php then
@@ -388,6 +412,10 @@ begin
   end if;
 
   if v_reason is not null then
+    if v_hold.status = 'active' then -- the customer may hold other hours meanwhile
+      delete from public.court_slot_claims where hold_id = v_hold.id and claim_source = 'hold';
+      update public.booking_holds set status = 'released' where id = v_hold.id;
+    end if;
     update public.manual_payments set status = 'needs_reconciliation', reconciliation_reason = v_reason,
         received_total_php = v_total, excess_php = v_total, excess_status = 'to_return',
         payment_method = p_method, reviewed_by = v_owner, reviewed_at = pg_catalog.now(), updated_at = pg_catalog.now()

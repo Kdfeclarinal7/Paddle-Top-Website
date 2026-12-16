@@ -154,4 +154,11 @@ set local request.jwt.claim.sub = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 select pg_temp.expect_error($$select public.accept_reservation_transfer((select code from codes where name = 'r4'))$$, 'It is too close to the start time%');
 reset role;
 
+-- The other party sees this name, so it must never fall back to the email.
+do $test$
+begin
+  if private.user_display_name('dddddddd-dddd-4ddd-8ddd-dddddddddddd') <> 'Player' then
+    raise exception 'nameless user should show as Player'; end if;
+end $test$;
+
 rollback;

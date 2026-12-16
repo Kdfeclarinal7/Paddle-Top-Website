@@ -23,6 +23,8 @@ const PaymentCard: React.FC<{ p: AdminManualPayment; onDone: () => void }> = ({ 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const reviewable = ['awaiting_payment', 'submitted', 'partially_paid'].includes(p.status);
+  // A partly paid request is reviewed again only once the customer sends another receipt.
+  const waitingTopUp = p.status === 'partially_paid' && p.manual_payment_receipts.every((r) => r.received_amount_php != null);
 
   const run = async (action: () => Promise<unknown>) => {
     setBusy(true);
@@ -79,7 +81,7 @@ const PaymentCard: React.FC<{ p: AdminManualPayment; onDone: () => void }> = ({ 
         <div className="grid sm:grid-cols-2 gap-3 pt-2 border-t border-neutral-100 dark:border-white/5">
           <form className="space-y-2" onSubmit={(e) => {
             e.preventDefault();
-            void run(() => adminService.confirmManualPayment(p.id, Number(received), method));
+            void run(async () => { await adminService.confirmManualPayment(p.id, Number(received), method); setReceived(''); });
           }}>
             <label className="block text-xs font-semibold">Amount that arrived in your account (₱)
               <input className={`${input} w-full mt-1 font-mono`} type="number" min={0.01} step="0.01" required
@@ -90,7 +92,9 @@ const PaymentCard: React.FC<{ p: AdminManualPayment; onDone: () => void }> = ({ 
               <option value="gcash">GCash</option>
               <option value="bank_transfer">Bank transfer</option>
             </select>
-            <button type="submit" disabled={busy || !received} className={`${btn} bg-[#84CC16] text-[#0A1120] w-full`}>Confirm received</button>
+            <button type="submit" disabled={busy || !received || waitingTopUp} className={`${btn} bg-[#84CC16] text-[#0A1120] w-full`}>
+              {waitingTopUp ? "Waiting for the customer's top-up" : 'Confirm received'}
+            </button>
           </form>
           <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); void run(() => adminService.rejectManualPayment(p.id, reason)); }}>
             <label className="block text-xs font-semibold">Reject: reason shown to the customer
