@@ -558,8 +558,10 @@ export const adminService = {
     return data.signedUrl;
   },
 
-  confirmManualPayment: (id: string, receivedPhp: number, method: 'gcash' | 'bank_transfer') =>
-    rpc<unknown>('admin_confirm_manual_payment', { p_payment_id: id, p_received_amount: receivedPhp, p_method: method }),
+  // expectedTotal = the "received so far" on screen; the server refuses a stale or repeated click.
+  confirmManualPayment: (id: string, receivedPhp: number, method: 'gcash' | 'bank_transfer', expectedTotal: number) =>
+    rpc<unknown>('admin_confirm_manual_payment', {
+      p_payment_id: id, p_received_amount: receivedPhp, p_method: method, p_expected_received_total: expectedTotal }),
   rejectManualPayment: (id: string, reason: string) =>
     rpc<unknown>('admin_reject_manual_payment', { p_payment_id: id, p_reason: reason }),
   markMoneyReturned: (id: string, note: string) =>

@@ -355,7 +355,10 @@ $$;
 
 -- ---------------------------------------------------------------- owner
 
-create function private.admin_confirm_manual_payment(p_payment_id uuid, p_received_amount numeric, p_method text)
+-- p_expected_received_total is the "received so far" the owner was looking at:
+-- a repeated or stale click (double click, second tab) is refused, never counted twice.
+create function private.admin_confirm_manual_payment(
+  p_payment_id uuid, p_received_amount numeric, p_method text, p_expected_received_total numeric)
 returns jsonb
 language plpgsql volatile security definer
 set search_path = ''
@@ -383,16 +386,14 @@ begin
   if v_mp.status not in ('awaiting_payment', 'submitted', 'partially_paid') then
     raise exception 'This payment is already %', pg_catalog.replace(v_mp.status, '_', ' '); end if;
 
-  -- Each review round covers the receipts sent since the last one; a second
-  -- click on the same round must not count the same transfer twice.
-  if not exists (select 1 from public.manual_payment_receipts
-                 where manual_payment_id = v_mp.id and received_amount_php is null) then
-    if v_mp.status = 'partially_paid' then
-      raise exception 'Already reviewed. Wait for the customer to send the rest'; end if;
-    -- A part payment with no receipt could be counted again when its proof arrives.
-    if v_mp.received_total_php + p_received_amount < v_mp.amount_php then
-      raise exception 'Ask the customer to send the reference and screenshot first'; end if;
-  end if;
+  if p_expected_received_total is distinct from v_mp.received_total_php then
+    raise exception 'This payment changed since you opened it. Refresh and check again'; end if;
+  -- A part payment with no receipt yet could be counted again when its proof arrives.
+  -- (Later, partly paid money can land without a new receipt: one proof may cover two transfers.)
+  if v_mp.status = 'awaiting_payment' and p_received_amount < v_mp.amount_php then
+    raise exception 'Ask the customer to send the reference and screenshot first'; end if;
+  -- The amount is the money that arrived since the last review; it goes on the
+  -- newest receipt not yet reviewed (0 on older ones of the same round).
   update public.manual_payment_receipts r set received_amount_php =
       case when r.id = (select id from public.manual_payment_receipts where manual_payment_id = v_mp.id
                           and received_amount_php is null order by created_at desc limit 1)
@@ -601,7 +602,7 @@ declare
   v_customer text[] := array[
     'begin_manual_payment(uuid,uuid,boolean)', 'submit_manual_payment(uuid,text,numeric,text)',
     'cancel_manual_payment(uuid)', 'list_my_manual_payments()',
-    'admin_confirm_manual_payment(uuid,numeric,text)', 'admin_reject_manual_payment(uuid,text)',
+    'admin_confirm_manual_payment(uuid,numeric,text,numeric)', 'admin_reject_manual_payment(uuid,text)',
     'admin_resolve_manual_reconciliation(uuid,text)',
     'admin_save_qr_account(uuid,text,text,text,boolean,integer)',
     'admin_set_payment_settings(text,integer,integer)'];
@@ -629,9 +630,10 @@ as $$ select private.cancel_manual_payment(p_payment_id); $$;
 create function public.list_my_manual_payments() returns jsonb
 language sql stable security invoker set search_path = ''
 as $$ select private.list_my_manual_payments(); $$;
-create function public.admin_confirm_manual_payment(p_payment_id uuid, p_received_amount numeric, p_method text) returns jsonb
+create function public.admin_confirm_manual_payment(
+  p_payment_id uuid, p_received_amount numeric, p_method text, p_expected_received_total numeric) returns jsonb
 language sql volatile security invoker set search_path = ''
-as $$ select private.admin_confirm_manual_payment(p_payment_id, p_received_amount, p_method); $$;
+as $$ select private.admin_confirm_manual_payment(p_payment_id, p_received_amount, p_method, p_expected_received_total); $$;
 create function public.admin_reject_manual_payment(p_payment_id uuid, p_reason text) returns jsonb
 language sql volatile security invoker set search_path = ''
 as $$ select private.admin_reject_manual_payment(p_payment_id, p_reason); $$;
@@ -652,7 +654,7 @@ begin
   foreach f in array array[
     'begin_manual_payment(uuid,uuid,boolean)', 'submit_manual_payment(uuid,text,numeric,text)',
     'cancel_manual_payment(uuid)', 'list_my_manual_payments()',
-    'admin_confirm_manual_payment(uuid,numeric,text)', 'admin_reject_manual_payment(uuid,text)',
+    'admin_confirm_manual_payment(uuid,numeric,text,numeric)', 'admin_reject_manual_payment(uuid,text)',
     'admin_resolve_manual_reconciliation(uuid,text)',
     'admin_save_qr_account(uuid,text,text,text,boolean,integer)',
     'admin_set_payment_settings(text,integer,integer)', 'get_payment_options()'] loop

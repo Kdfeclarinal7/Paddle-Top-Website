@@ -30,7 +30,7 @@ begin
   if not has_function_privilege('anon', 'public.get_payment_options()', 'EXECUTE') then
     raise exception 'payment options must be public'; end if;
   if has_function_privilege('anon', 'public.begin_manual_payment(uuid,uuid,boolean)', 'EXECUTE')
-     or has_function_privilege('anon', 'public.admin_confirm_manual_payment(uuid,numeric,text)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.admin_confirm_manual_payment(uuid,numeric,text,numeric)', 'EXECUTE')
      or has_table_privilege('anon', 'public.manual_payments', 'SELECT')
      or has_table_privilege('authenticated', 'public.manual_payments', 'UPDATE')
      or has_table_privilege('authenticated', 'public.manual_payment_receipts', 'INSERT')
@@ -42,7 +42,7 @@ end $test$;
 
 set local role authenticated;
 set local request.jwt.claim.sub = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-select pg_temp.expect_error($$select public.admin_confirm_manual_payment(gen_random_uuid(), 100, 'gcash')$$, 'Owner access required');
+select pg_temp.expect_error($$select public.admin_confirm_manual_payment(gen_random_uuid(), 100, 'gcash', 0)$$, 'Owner access required');
 select pg_temp.expect_error($$select public.admin_reject_manual_payment(gen_random_uuid(), 'nope')$$, 'Owner access required');
 select pg_temp.expect_error($$select public.admin_resolve_manual_reconciliation(gen_random_uuid(), 'nope')$$, 'Owner access required');
 select pg_temp.expect_error($$select public.admin_save_qr_account(null, 'GCash', null, 'x.png', true, 0)$$, 'Owner access required');
@@ -135,18 +135,25 @@ begin
 end $test$;
 
 set local request.jwt.claim.sub = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
-select pg_temp.expect_error($$select public.admin_confirm_manual_payment((select id from ids where name = 'payA'), null, 'gcash')$$, 'Enter the amount you actually received');
-select pg_temp.expect_error($$select public.admin_confirm_manual_payment((select id from ids where name = 'payA'), 300, 'cash')$$, 'Payment method must be GCash or bank transfer');
+select pg_temp.expect_error($$select public.admin_confirm_manual_payment((select id from ids where name = 'payA'), null, 'gcash', 0)$$, 'Enter the amount you actually received');
+select pg_temp.expect_error($$select public.admin_confirm_manual_payment((select id from ids where name = 'payA'), 300, 'cash', 0)$$, 'Payment method must be GCash or bank transfer');
 do $test$
-declare v jsonb := public.admin_confirm_manual_payment((select id from ids where name = 'payA'), 300, 'gcash');
+declare v jsonb := public.admin_confirm_manual_payment((select id from ids where name = 'payA'), 300, 'gcash', 0);
 begin
   if v->>'status' <> 'partially_paid' or (v->>'received_total_php')::numeric <> 300 then
     raise exception 'underpayment should be partially_paid: %', v; end if;
   if exists (select 1 from public.court_reservations) then raise exception 'no booking before full payment'; end if;
 end $test$;
--- A second click on the same transfer must not count it again.
-select pg_temp.expect_error($$select public.admin_confirm_manual_payment((select id from ids where name = 'payA'), 300, 'gcash')$$,
-  'Already reviewed%');
+-- A second click (or a second tab) on the same review must not count it again.
+select pg_temp.expect_error($$select public.admin_confirm_manual_payment((select id from ids where name = 'payA'), 300, 'gcash', 0)$$,
+  'This payment changed since you opened it%');
+-- Money that lands later for an already reviewed receipt can still be recorded.
+do $test$
+declare v jsonb := public.admin_confirm_manual_payment((select id from ids where name = 'payA'), 100, 'gcash', 300);
+begin
+  if v->>'status' <> 'partially_paid' or (v->>'received_total_php')::numeric <> 400 then
+    raise exception 'late money should add to the total: %', v; end if;
+end $test$;
 
 set local request.jwt.claim.sub = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 select pg_temp.expect_error($$select public.submit_manual_payment((select id from ids where name = 'payA'), ' gc 1234-56 ', 300, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/p2.png')$$,
@@ -155,7 +162,7 @@ select public.submit_manual_payment((select id from ids where name = 'payA'), 'G
 
 set local request.jwt.claim.sub = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 do $test$
-declare v jsonb := public.admin_confirm_manual_payment((select id from ids where name = 'payA'), 350, 'gcash');
+declare v jsonb := public.admin_confirm_manual_payment((select id from ids where name = 'payA'), 250, 'gcash', 400);
   r public.court_reservations%rowtype;
 begin
   if v->>'status' <> 'confirmed' or (v->>'excess_php')::numeric <> 50 or v->>'excess_status' <> 'to_return' then
@@ -178,7 +185,7 @@ begin
     raise exception 'claims should move to the reservation'; end if;
 end $test$;
 set local role authenticated;
-select pg_temp.expect_error($$select public.admin_confirm_manual_payment((select id from ids where name = 'payA'), 1, 'gcash')$$, 'This payment is already confirmed');
+select pg_temp.expect_error($$select public.admin_confirm_manual_payment((select id from ids where name = 'payA'), 1, 'gcash', 650)$$, 'This payment is already confirmed');
 select pg_temp.expect_error($$select public.admin_resolve_manual_reconciliation((select id from ids where name = 'payA'), '')$$, 'Describe how the money was returned%');
 select public.admin_resolve_manual_reconciliation((select id from ids where name = 'payA'), 'Sent ₱50 back by GCash');
 select pg_temp.expect_error($$select public.admin_resolve_manual_reconciliation((select id from ids where name = 'payA'), 'again')$$, 'Nothing is waiting to be returned%');
@@ -257,7 +264,7 @@ insert into ids select 'holdB2', (public.create_booking_hold('court-3', current_
 insert into ids select 'payB2', (public.begin_manual_payment((select id from ids where name = 'holdB2'), (select id from ids where name = 'acct'), true)->>'id')::uuid;
 -- A part payment with no proof yet would be counted twice once the proof arrives.
 set local request.jwt.claim.sub = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
-select pg_temp.expect_error($$select public.admin_confirm_manual_payment((select id from ids where name = 'payB2'), 100, 'gcash')$$,
+select pg_temp.expect_error($$select public.admin_confirm_manual_payment((select id from ids where name = 'payB2'), 100, 'gcash', 0)$$,
   'Ask the customer to send the reference and screenshot first');
 set local request.jwt.claim.sub = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 select public.submit_manual_payment((select id from ids where name = 'payB2'), 'BDO-0001', 300, 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/p2.png');
@@ -270,7 +277,7 @@ set local role authenticated;
 set local request.jwt.claim.sub = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 select public.admin_create_walk_in('court-3', current_date + 3, '18:00', '19:00', 'Walk In', null, 'cash', null);
 do $test$
-declare v jsonb := public.admin_confirm_manual_payment((select id from ids where name = 'payB2'), 300, 'bank_transfer');
+declare v jsonb := public.admin_confirm_manual_payment((select id from ids where name = 'payB2'), 300, 'bank_transfer', 0);
 begin
   if v->>'status' <> 'needs_reconciliation' or v->>'reconciliation_reason' <> 'slot_unavailable'
      or (v->>'excess_php')::numeric <> 300 or v->>'excess_status' <> 'to_return' then
@@ -293,7 +300,7 @@ insert into public.court_closures (scope, court_id, reason, starts_at, ends_at)
 set local role authenticated;
 set local request.jwt.claim.sub = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 do $test$
-declare v jsonb := public.admin_confirm_manual_payment((select id from ids where name = 'payB3'), 300, 'gcash');
+declare v jsonb := public.admin_confirm_manual_payment((select id from ids where name = 'payB3'), 300, 'gcash', 0);
 begin
   if v->>'status' <> 'needs_reconciliation' or v->>'reconciliation_reason' <> 'court_closed' then
     raise exception 'a closed court must send the payment to reconciliation: %', v; end if;

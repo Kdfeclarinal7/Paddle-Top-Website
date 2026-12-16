@@ -19,9 +19,9 @@ Status: implemented and tested on the local stack (SQL assertions, concurrency, 
    punctuation) and, on the first proof of a round, extends the hold to `least(start, now + verify window)`.
    A lapsed hold is not revived.
 3. Owner → **Payments**: types the amount that actually arrived (`admin_confirm_manual_payment`):
-   - below the price → `partially_paid`; the customer submits a top-up with a second reference. Confirm is refused
-     until that new receipt arrives, and a part payment can't be confirmed before its first proof arrives, so one
-     transfer is never counted twice;
+   - below the price → `partially_paid`; the customer submits a top-up with a second reference. Each confirm adds
+     the money that arrived since the last review and sends the "received so far" the owner saw, so a double click or
+     a second tab is refused instead of counted twice. A part payment can't be confirmed before its first proof;
    - price or more → same slot checks as `payment_record_paid`; confirmed reservation, one ledger row for the
      **price** (method `gcash`/`bank_transfer`, `recorded_by` = owner), excess marked `to_return`;
    - hours gone / start passed / court closed → `needs_reconciliation`, whole amount `to_return`, hold released.

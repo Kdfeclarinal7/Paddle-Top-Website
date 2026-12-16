@@ -102,11 +102,11 @@ test('underpaid QR payment asks for a top-up, then confirms', async ({ page }, t
   await sendProof(page, 100);
   const { data: payment, error } = await o.client.from('manual_payments').select('id').eq('payment_code', code).single();
   if (error) throw error;
-  await call(o.client, 'admin_confirm_manual_payment', { p_payment_id: payment.id, p_received_amount: 100, p_method: 'gcash' });
+  await call(o.client, 'admin_confirm_manual_payment', { p_payment_id: payment.id, p_received_amount: 100, p_method: 'gcash', p_expected_received_total: 0 });
 
   await expect(page.getByText('The venue received ₱100.00 of ₱200.00')).toBeVisible({ timeout: 30_000 });
   await sendProof(page, 100);
-  await call(o.client, 'admin_confirm_manual_payment', { p_payment_id: payment.id, p_received_amount: 100, p_method: 'gcash' });
+  await call(o.client, 'admin_confirm_manual_payment', { p_payment_id: payment.id, p_received_amount: 100, p_method: 'gcash', p_expected_received_total: 100 });
   await expect(page.getByText('Booking confirmed')).toBeVisible({ timeout: 30_000 });
 });
 
@@ -126,7 +126,7 @@ test('pasalo: the holder shares a code and another player takes the booking', as
   if (up.error) throw up.error;
   await call(holder.client, 'submit_manual_payment',
     { p_payment_id: pay.id, p_payer_reference: `PAS${Date.now()}`, p_reported_amount: 200, p_proof_path: proofPath });
-  await call(o.client, 'admin_confirm_manual_payment', { p_payment_id: pay.id, p_received_amount: 200, p_method: 'gcash' });
+  await call(o.client, 'admin_confirm_manual_payment', { p_payment_id: pay.id, p_received_amount: 200, p_method: 'gcash', p_expected_received_total: 0 });
 
   await page.goto('/account');
   await page.getByRole('button', { name: 'Pasalo / Transfer booking' }).first().click();

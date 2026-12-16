@@ -36,7 +36,7 @@ SQL
 begin;
 set local role authenticated;
 set local request.jwt.claim.sub = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
-select public.admin_confirm_manual_payment('33333333-3333-4333-8333-333333333333', 300, 'gcash');
+select public.admin_confirm_manual_payment('33333333-3333-4333-8333-333333333333', 300, 'gcash', 0);
 select pg_sleep(2);
 commit;
 SQL

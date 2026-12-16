@@ -23,7 +23,6 @@ const PaymentCard: React.FC<{ p: AdminManualPayment; onDone: () => void }> = ({ 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const reviewable = ['awaiting_payment', 'submitted', 'partially_paid'].includes(p.status);
-  // A partly paid request is reviewed again only once the customer sends another receipt.
   const waitingTopUp = p.status === 'partially_paid' && p.manual_payment_receipts.every((r) => r.received_amount_php != null);
 
   const run = async (action: () => Promise<unknown>) => {
@@ -69,8 +68,10 @@ const PaymentCard: React.FC<{ p: AdminManualPayment; onDone: () => void }> = ({ 
             <li key={r.id} className="flex flex-wrap items-center gap-x-3">
               <span className="font-mono font-semibold">Ref {r.payer_reference}</span>
               <span>says {formatCurrencyPHP(r.reported_amount_php)}</span>
-              {/* 0 = counted in a later receipt of the same review */}
-              {r.received_amount_php != null && r.received_amount_php > 0 && <span className="text-emerald-700 dark:text-emerald-400">you received {formatCurrencyPHP(r.received_amount_php)}</span>}
+              {r.received_amount_php != null && <span className="text-emerald-700 dark:text-emerald-400">
+                {/* 0 = its money was counted together with a newer receipt of the same review */}
+                {r.received_amount_php > 0 ? `you received ${formatCurrencyPHP(r.received_amount_php)}` : 'reviewed'}
+              </span>}
               <span className="text-neutral-500">{when(r.created_at)}</span>
               <button type="button" className="underline font-semibold" onClick={() => openProof(r.proof_path)}>View screenshot</button>
             </li>
@@ -82,9 +83,10 @@ const PaymentCard: React.FC<{ p: AdminManualPayment; onDone: () => void }> = ({ 
         <div className="grid sm:grid-cols-2 gap-3 pt-2 border-t border-neutral-100 dark:border-white/5">
           <form className="space-y-2" onSubmit={(e) => {
             e.preventDefault();
-            void run(async () => { await adminService.confirmManualPayment(p.id, Number(received), method); setReceived(''); });
+            void run(async () => { await adminService.confirmManualPayment(p.id, Number(received), method, p.received_total_php); setReceived(''); });
           }}>
-            <label className="block text-xs font-semibold">Amount that arrived in your account (₱)
+            {waitingTopUp && <p className="text-xs text-neutral-500">Waiting for the customer's top-up. Enter money here only if more arrived since your last review.</p>}
+            <label className="block text-xs font-semibold">{p.received_total_php > 0 ? 'New money that arrived since your last review (₱)' : 'Amount that arrived in your account (₱)'}
               <input className={`${input} w-full mt-1 font-mono`} type="number" min={0.01} step="0.01" required
                 value={received} onChange={(e) => setReceived(e.target.value)} placeholder="Check your GCash / bank app" />
             </label>
@@ -93,9 +95,7 @@ const PaymentCard: React.FC<{ p: AdminManualPayment; onDone: () => void }> = ({ 
               <option value="gcash">GCash</option>
               <option value="bank_transfer">Bank transfer</option>
             </select>
-            <button type="submit" disabled={busy || !received || waitingTopUp} className={`${btn} bg-[#84CC16] text-[#0A1120] w-full`}>
-              {waitingTopUp ? "Waiting for the customer's top-up" : 'Confirm received'}
-            </button>
+            <button type="submit" disabled={busy || !received} className={`${btn} bg-[#84CC16] text-[#0A1120] w-full`}>Confirm received</button>
           </form>
           <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); void run(() => adminService.rejectManualPayment(p.id, reason)); }}>
             <label className="block text-xs font-semibold">Reject: reason shown to the customer
