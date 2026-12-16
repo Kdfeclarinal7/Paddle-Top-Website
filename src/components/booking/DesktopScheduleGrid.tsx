@@ -227,7 +227,7 @@ export const DesktopScheduleGrid: React.FC<DesktopScheduleGridProps> = ({
                                   ) : isAdjacent ? (
                                     <Plus className="w-3 h-3 stroke-[2.5] text-[#84CC16]" />
                                   ) : (
-                                    '1 hr'
+                                    `₱${slot.pricePhp.toLocaleString()}`
                                   )}
                                 </span>
                               </button>

@@ -3,7 +3,7 @@ import type { CourtId } from '../../types';
 import type { BookingDraft, CourtSchedule } from '../../types/booking';
 import {
   fetchCourtAvailability,
-  calculatePrice,
+  summarizePrice,
   computeConsecutiveWindow,
   handleHourlySlotToggle,
   parseTimeToMinutes,
@@ -61,7 +61,6 @@ export const BookingPage: React.FC<BookingPageProps> = ({
   const [checkoutResult, setCheckoutResult] = useState<CheckoutResult | null>(null);
   const [confirmingPayment, setConfirmingPayment] = useState(false);
   const returnCheckout = useRef(new URLSearchParams(window.location.search));
-  const [hourlyRatePhp, setHourlyRatePhp] = useState<number | null>(null);
   const [holdDurationMinutes, setHoldDurationMinutes] = useState<number | null>(null);
   const [configured, setConfigured] = useState(false);
   const [configurationMessage, setConfigurationMessage] = useState<string | null>(null);
@@ -98,7 +97,6 @@ export const BookingPage: React.FC<BookingPageProps> = ({
       setSchedules(result.schedules);
       setConfigured(result.configured);
       setConfigurationMessage(result.message);
-      setHourlyRatePhp(result.hourlyRatePhp);
       setHoldDurationMinutes(result.holdDurationMinutes);
     } catch (err) {
       if (request !== availabilityRequest.current) return;
@@ -133,12 +131,14 @@ export const BookingPage: React.FC<BookingPageProps> = ({
 
   // Build current draft selection from selected consecutive times
   const currentDraft: BookingDraft | null = useMemo(() => {
-    if (selectedTimes.length === 0 || hourlyRatePhp === null || !configured) return null;
+    if (selectedTimes.length === 0 || !configured) return null;
     const courtSchedule = schedules.find((s) => s.courtId === selectedCourtId);
     if (!courtSchedule) return null;
     const courtName = courtSchedule.courtName;
     const { startTime, endTime, displayTimeWindow, totalHours } = computeConsecutiveWindow(selectedTimes);
-    const priceEstimate = calculatePrice(totalHours, hourlyRatePhp);
+    const prices = selectedTimes.map((t) => courtSchedule.slots.find((s) => s.time === t)?.pricePhp);
+    if (prices.some((p) => p === undefined)) return null;
+    const { total, breakdown } = summarizePrice(prices as number[]);
 
     return {
       courtId: selectedCourtId,
@@ -149,9 +149,10 @@ export const BookingPage: React.FC<BookingPageProps> = ({
       displayTimeWindow,
       selectedHours: totalHours,
       selectedTimes,
-      priceEstimatePhp: priceEstimate,
+      priceEstimatePhp: total,
+      priceBreakdown: breakdown,
     };
-  }, [selectedCourtId, selectedDate, selectedTimes, schedules, hourlyRatePhp, configured]);
+  }, [selectedCourtId, selectedDate, selectedTimes, schedules, configured]);
 
   // Slot Selection Handler supporting consecutive hours, endpoint shrinking, and different court switching
   const handleSelectSlot = (courtId: CourtId, time: string) => {
@@ -553,7 +554,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({
                       {currentDraft.displayTimeWindow}
                     </div>
                     <div className="text-xs text-neutral-400">
-                      ₱{currentDraft.priceEstimatePhp} (₱{hourlyRatePhp}/hr · venue rate)
+                      ₱{currentDraft.priceEstimatePhp.toLocaleString()} ({currentDraft.priceBreakdown})
                     </div>
                   </div>
 

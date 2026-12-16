@@ -39,7 +39,7 @@ export function formatTimeDisplay(timeStr: string): string {
   const [hStr, mStr] = timeStr.split(':');
   const h = parseInt(hStr, 10);
   const displayH = h % 12 === 0 ? 12 : h % 12;
-  return `${displayH}:${mStr} ${h >= 12 ? 'PM' : 'AM'}`;
+  return `${displayH}:${mStr} ${h % 24 >= 12 ? 'PM' : 'AM'}`;
 }
 
 export function formatCurrencyPHP(amount: number): string {
@@ -93,7 +93,8 @@ const RES_SELECT = '*, courts(name), financial_transactions(*)';
 
 function mapReservation(r: ReservationRow): AdminReservation {
   const startTime = manilaTime(r.starts_at);
-  const endTime = manilaTime(r.ends_at);
+  // Sessions never cross midnight, so a 00:00 end is the 24:00 close.
+  const endTime = manilaTime(r.ends_at).replace(/^00:/, '24:');
   const txs = r.financial_transactions ?? [];
   const paid = txs.find((t) => t.payment_status === 'paid');
   return {
@@ -224,6 +225,27 @@ export function operatingHourList(settings: AdminVenueSettings | null): string[]
   return hours;
 }
 
+// Mirrors private.rate_for_hour: periods win; the flat rate applies only when there are none.
+export function rateForHour(s: AdminVenueSettings, hhmm: string): number | null {
+  if (!s.ratePeriods.length) return s.courtHourlyRatePHP;
+  const m = minutesOfDay(hhmm);
+  return s.ratePeriods.find((p) => minutesOfDay(p.startTime) <= m && m < minutesOfDay(p.endTime))?.ratePHP ?? null;
+}
+
+export const ratesCoverHours = (s: AdminVenueSettings | null) =>
+  !!s && operatingHourList(s).length > 0 && operatingHourList(s).every((h) => rateForHour(s, h) != null);
+
+// Preview only: the server prices walk-ins and extensions itself.
+export function priceForHours(s: AdminVenueSettings, startTime: string, hours: number): number | null {
+  let total = 0;
+  for (let i = 0; i < hours; i++) {
+    const rate = rateForHour(s, `${String(parseInt(startTime, 10) + i).padStart(2, '0')}:00`);
+    if (rate == null) return null;
+    total += rate;
+  }
+  return total;
+}
+
 export function computeHourlySchedule(
   date: string, settings: AdminVenueSettings | null, reservations: AdminReservation[], closures: CourtClosure[],
 ) {
@@ -256,9 +278,16 @@ const releaseExpiredPaddleOrders = () => rpc<number>('release_expired_paddle_ord
 export const adminService = {
   // --- settings & courts ---
   async getSettings(): Promise<AdminVenueSettings> {
-    const s = await fetchVenueSettings();
+    const [s, periods] = await Promise.all([
+      fetchVenueSettings(),
+      db().from('venue_rate_periods').select('start_time, end_time, hourly_rate_php').order('start_time'),
+    ]);
+    if (periods.error) throw new Error(periods.error.message);
     return {
       courtHourlyRatePHP: s?.hourly_rate_php == null ? null : Number(s.hourly_rate_php),
+      ratePeriods: (periods.data ?? []).map((p) => ({
+        startTime: p.start_time.slice(0, 5), endTime: p.end_time.slice(0, 5), ratePHP: Number(p.hourly_rate_php),
+      })),
       operatingHoursStart: s?.opening_time?.slice(0, 5) ?? null,
       operatingHoursEnd: s?.closing_time?.slice(0, 5) ?? null,
       minLeadMinutes: s?.min_booking_lead_minutes ?? null,
@@ -282,6 +311,9 @@ export const adminService = {
       p_hold_duration_minutes: s.holdDurationMinutes, p_venue_address: s.venueAddress,
       p_venue_phone: s.venuePhone, p_venue_email: s.venueEmail, p_policy_text: s.policyText,
       p_auto_mark_completed: s.autoMarkCompleted,
+    });
+    await rpc('admin_set_rate_periods', {
+      p_periods: s.ratePeriods.map((p) => ({ start_time: p.startTime, end_time: p.endTime, hourly_rate_php: p.ratePHP })),
     });
     await rpc('admin_set_paddle_order_hold_hours', { p_hours: s.paddleOrderHoldHours });
   },

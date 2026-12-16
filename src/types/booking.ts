@@ -21,6 +21,7 @@ export interface SlotAvailability {
   status: SlotStatus;
   period: 'morning' | 'afternoon' | 'evening';
   minutesFromMidnight: number;
+  pricePhp: number;
 }
 
 export interface CourtSchedule {
@@ -39,6 +40,7 @@ export interface BookingDraft {
   selectedHours: number; // e.g. 2
   selectedTimes: string[]; // ["18:00", "19:00"]
   priceEstimatePhp: number;
+  priceBreakdown: string; // "2 × ₱200 + 1 × ₱300"
 }
 
 export interface BookingHold {

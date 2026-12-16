@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Settings2, CircleCheckBig, X } from 'lucide-react';
-import { AdminVenueSettings } from '../../../types/admin';
+import { Settings2, CircleCheckBig, X, Plus, Trash2 } from 'lucide-react';
+import { AdminVenueSettings, RatePeriod } from '../../../types/admin';
 import { CourtId } from '../../../types';
-import { adminService, formatTimeDisplay, useAsync } from '../../../services/adminService';
+import { adminService, formatTimeDisplay, ratesCoverHours, useAsync } from '../../../services/adminService';
 import { AdminLoading, AdminNotice } from '../AdminStates';
 
 interface AdminSettingsViewProps {
@@ -15,6 +15,8 @@ const labelClass = 'block text-xs font-semibold uppercase tracking-wider text-ne
 const hours = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => `${String(from + i).padStart(2, '0')}:00`);
 const num = (v: string) => (v.trim() === '' ? null : Number(v));
+const endHours = [...hours(1, 23), '24:00'];
+const hourLabel = (h: string) => (h === '24:00' ? 'Midnight (end of day)' : formatTimeDisplay(h));
 
 export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({ onRefreshAll }) => {
   const loaded = useAsync(() => adminService.getSettings(), []);
@@ -66,9 +68,11 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({ onRefreshA
   if (!settings) return <AdminLoading label="Loading settings…" />;
 
   const set = (patch: Partial<AdminVenueSettings>) => setSettings({ ...settings, ...patch });
+  const setPeriod = (i: number, patch: Partial<RatePeriod>) =>
+    set({ ratePeriods: settings.ratePeriods.map((p, j) => (j === i ? { ...p, ...patch } : p)) });
   const missing = [
-    settings.courtHourlyRatePHP == null && 'hourly rate',
     !settings.operatingHoursStart && 'operating hours',
+    settings.operatingHoursStart && !ratesCoverHours(settings) && 'a court rate for every open hour',
     settings.maxBookingDaysAhead == null && 'booking window',
     settings.minLeadMinutes == null && 'lead time',
     settings.holdDurationMinutes == null && 'hold duration',
@@ -121,7 +125,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({ onRefreshA
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="set-rate" className={labelClass}>Hourly Court Rate (PHP)</label>
+              <label htmlFor="set-rate" className={labelClass}>Default Hourly Rate (PHP)</label>
               <div className="relative">
                 <span className="absolute left-3.5 top-2.5 text-sm font-mono text-neutral-400">₱</span>
                 <input
@@ -136,7 +140,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({ onRefreshA
                 />
               </div>
               <p className="text-[11px] text-neutral-400 mt-1">
-                Applies to all courts for new bookings and walk-ins. Existing bookings keep their price.
+                Used only when no time-of-day rates are set below. Existing bookings keep their price.
               </p>
             </div>
             <div>
@@ -159,6 +163,37 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({ onRefreshA
               </p>
             </div>
           </div>
+          <fieldset className="space-y-2">
+            <legend className={labelClass}>Rates by Time of Day</legend>
+            <p className="text-[11px] text-neutral-400">
+              Each hour is charged by the rate for the time it starts (a 3–5 PM booking at ₱200 until 4 PM and ₱300 after is ₱500).
+              Together the rates must cover every open hour, or online booking stays closed.
+            </p>
+            {settings.ratePeriods.map((p, i) => (
+              <div key={i} className="grid grid-cols-[1fr_1fr_1fr_auto] gap-2 items-center">
+                <select aria-label={`Rate ${i + 1} from`} value={p.startTime} onChange={(e) => setPeriod(i, { startTime: e.target.value })} className={inputClass}>
+                  {hours(0, 23).map((h) => <option key={h} value={h}>{formatTimeDisplay(h)}</option>)}
+                </select>
+                <select aria-label={`Rate ${i + 1} until`} value={p.endTime} onChange={(e) => setPeriod(i, { endTime: e.target.value })} className={inputClass}>
+                  {endHours.map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}
+                </select>
+                <input aria-label={`Rate ${i + 1} per hour (PHP)`} type="number" min={0} step="0.01" placeholder="₱ / hour"
+                  value={p.ratePHP ?? ''} onChange={(e) => setPeriod(i, { ratePHP: num(e.target.value) })}
+                  className={`${inputClass} font-mono font-bold`} />
+                <button type="button" aria-label={`Remove rate ${i + 1}`} onClick={() => set({ ratePeriods: settings.ratePeriods.filter((_, j) => j !== i) })}
+                  className="p-2 rounded-lg text-neutral-400 hover:text-red-500">
+                  <Trash2 size={16} />
+                </button>
+              </div>
+            ))}
+            <button type="button"
+              onClick={() => set({ ratePeriods: [...settings.ratePeriods, {
+                startTime: settings.ratePeriods.at(-1)?.endTime.replace('24:00', '23:00') ?? settings.operatingHoursStart ?? '08:00',
+                endTime: settings.operatingHoursEnd ?? '24:00', ratePHP: null }] })}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#3F6212] dark:text-[#A3E635]">
+              <Plus size={14} /> Add a rate period
+            </button>
+          </fieldset>
         </div>
 
         {/* Section 2: Operating Schedule */}
@@ -189,8 +224,9 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({ onRefreshA
               >
                 <option value="">Not set</option>
                 {hours(1, 23).map((h) => <option key={h} value={h}>{formatTimeDisplay(h)}</option>)}
+                <option value="24:00">Midnight (end of day)</option>
               </select>
-              <p className="text-[11px] text-neutral-400 mt-1">Last bookable hour ends at closing time (same day).</p>
+              <p className="text-[11px] text-neutral-400 mt-1">The last booking ends at closing time. Midnight means the 11 PM hour is the last one; hours can't run past midnight.</p>
             </div>
             <div>
               <label htmlFor="set-window" className={labelClass}>Advance Booking Window</label>

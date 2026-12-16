@@ -95,7 +95,7 @@ export const BookingSummaryCard: React.FC<BookingSummaryCardProps> = ({
       {/* Pricing Breakdown */}
       <div className="pt-3 border-t border-neutral-100 dark:border-white/5 space-y-2">
         <div className="flex items-center justify-between text-xs text-neutral-500 dark:text-neutral-400">
-          <span>{draft.selectedHours} hr × ₱{draft.priceEstimatePhp / draft.selectedHours}/hr</span>
+          <span>{draft.priceBreakdown}</span>
           <span className="font-mono">₱{draft.priceEstimatePhp}</span>
         </div>
         <div className="flex items-baseline justify-between pt-1">

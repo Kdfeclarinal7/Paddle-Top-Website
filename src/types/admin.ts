@@ -113,9 +113,17 @@ export interface AdminTransaction {
   relatedReference?: string; // Court booking reference or Paddle Order code
 }
 
+// Hourly court rate for hours that START in [startTime, endTime). endTime may be "24:00".
+export interface RatePeriod {
+  startTime: string;
+  endTime: string;
+  ratePHP: number | null;
+}
+
 // Owner-editable venue settings. NULL means "not configured yet".
 export interface AdminVenueSettings {
-  courtHourlyRatePHP: number | null;
+  courtHourlyRatePHP: number | null; // flat fallback, used only while ratePeriods is empty
+  ratePeriods: RatePeriod[];
   operatingHoursStart: string | null; // "06:00"
   operatingHoursEnd: string | null; // "23:00"
   minLeadMinutes: number | null;

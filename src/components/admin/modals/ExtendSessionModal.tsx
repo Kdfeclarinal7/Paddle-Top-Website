@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Clock, CircleCheckBig, TriangleAlert, X } from 'lucide-react';
 import { AdminPaymentMethod } from '../../../types/admin';
-import { adminService, formatCurrencyPHP, manilaDate, manilaInstant, manilaTime, formatTimeDisplay, overlaps, PAYMENT_METHOD_LABELS, useAsync } from '../../../services/adminService';
+import { adminService, formatCurrencyPHP, manilaDate, manilaInstant, manilaTime, formatTimeDisplay, overlaps, PAYMENT_METHOD_LABELS, priceForHours, useAsync } from '../../../services/adminService';
 
 interface ExtendSessionModalProps {
   isOpen: boolean;
@@ -49,7 +49,7 @@ export const ExtendSessionModal: React.FC<ExtendSessionModalProps> = ({
     return {
       available: true,
       nextEndTime: formatTimeDisplay(manilaTime(newEnd)),
-      extraCostPHP: reservation.hours > 0 ? (reservation.amountPaidPHP / reservation.hours) * hoursToAdd : 0,
+      extraCostPHP: priceForHours(data.settings, manilaTime(reservation.endsAt), hoursToAdd) ?? 0,
     };
   })();
 

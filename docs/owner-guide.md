@@ -8,7 +8,7 @@ Sign in with your approved Google account. Other accounts are refused.
 Open **Settings** and fill in:
 
 1. **Hourly Court Rate** — what one court costs per hour.
-2. **Opening / Closing Time** — whole hours; the last booking ends at closing time.
+2. **Opening / Closing Time** — whole hours; the last booking ends at closing time. Pick **Midnight (end of day)** to make the 11 PM – 12 AM hour bookable. Hours can't run past midnight.
 3. **Advance Booking Window** — how many days ahead customers can book.
 4. **Minimum Lead Time** — how many minutes before start online booking closes for a slot.
 5. **Checkout Hold Duration** — how long a slot is reserved while a customer pays (10 minutes is typical).

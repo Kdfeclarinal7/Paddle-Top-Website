@@ -6,7 +6,7 @@ import { supabase } from '../lib/supabase';
 export function formatMinutesToTime(minutes: number): string {
   const hours = Math.floor(minutes / 60);
   const mins = minutes % 60;
-  const ampm = hours >= 12 ? 'PM' : 'AM';
+  const ampm = hours % 24 >= 12 ? 'PM' : 'AM'; // 24:00 = midnight close
   const displayHours = hours % 12 === 0 ? 12 : hours % 12;
   const displayMins = mins === 0 ? '00' : mins < 10 ? `0${mins}` : mins;
   return `${displayHours}:${displayMins} ${ampm}`;
@@ -122,12 +122,11 @@ export function handleHourlySlotToggle(
 }
 
 
-type ServerSlot = { time: string; status: SlotStatus };
+type ServerSlot = { time: string; status: SlotStatus; price_php: number | string };
 type ServerCourt = { court_id: CourtId; court_name: string; slots: ServerSlot[] };
 interface AvailabilityResponse {
   configured: boolean;
   message: string | null;
-  hourly_rate_php: number | string | null;
   hold_duration_minutes: number | null;
   courts: ServerCourt[];
 }
@@ -135,7 +134,6 @@ interface AvailabilityResponse {
 export interface AvailabilityResult {
   configured: boolean;
   message: string | null;
-  hourlyRatePhp: number | null;
   holdDurationMinutes: number | null;
   schedules: CourtSchedule[];
 }
@@ -158,7 +156,7 @@ export async function fetchCourtAvailability(date: string): Promise<Availability
   if (!supabase) {
     return {
       configured: false, message: 'Online booking is not configured yet.',
-      hourlyRatePhp: null, holdDurationMinutes: null, schedules: [],
+      holdDurationMinutes: null, schedules: [],
     };
   }
   const { data, error } = await supabase.rpc('get_court_availability', { p_date: date });
@@ -167,13 +165,8 @@ export async function fetchCourtAvailability(date: string): Promise<Availability
   if (!response?.configured) {
     return {
       configured: false, message: response?.message ?? 'Online booking is not configured yet.',
-      hourlyRatePhp: null, holdDurationMinutes: null, schedules: [],
+      holdDurationMinutes: null, schedules: [],
     };
-  }
-
-  const rate = Number(response.hourly_rate_php);
-  if (!Number.isFinite(rate) || rate < 0) {
-    throw new Error('Invalid hourly rate from venue settings.');
   }
 
   const schedules: CourtSchedule[] = (response.courts ?? []).map((court) => ({
@@ -186,6 +179,8 @@ export async function fetchCourtAvailability(date: string): Promise<Availability
       const endTime = String(endHour).padStart(2, '0') + ':00';
       const displayTime = formatMinutesToTime(minutes);
       const displayEndTime = formatMinutesToTime(endMinutes);
+      const pricePhp = Number(slot.price_php);
+      if (!Number.isFinite(pricePhp) || pricePhp < 0) throw new Error('Invalid court rate from venue settings.');
       return {
         time: slot.time,
         displayTime,
@@ -195,6 +190,7 @@ export async function fetchCourtAvailability(date: string): Promise<Availability
         status: ['available','booked','held','past'].includes(slot.status) ? slot.status : 'booked',
         period: minutes < 720 ? 'morning' : minutes < 1020 ? 'afternoon' : 'evening',
         minutesFromMidnight: minutes,
+        pricePhp,
       };
     }),
   }));
@@ -202,14 +198,20 @@ export async function fetchCourtAvailability(date: string): Promise<Availability
   return {
     configured: true,
     message: null,
-    hourlyRatePhp: rate,
     holdDurationMinutes: response.hold_duration_minutes,
     schedules,
   };
 }
 
-export function calculatePrice(hours: number, hourlyRatePhp: number): number {
-  return Math.max(0, hours) * hourlyRatePhp;
+// Estimate shown before the hold; the server prices the hold itself.
+// Breakdown groups hours by rate, e.g. "2 × ₱200 + 1 × ₱300".
+export function summarizePrice(prices: number[]): { total: number; breakdown: string } {
+  const counts = new Map<number, number>();
+  for (const p of prices) counts.set(p, (counts.get(p) ?? 0) + 1);
+  return {
+    total: prices.reduce((a, b) => a + b, 0),
+    breakdown: [...counts].map(([rate, n]) => `${n} × ₱${rate.toLocaleString()}`).join(' + '),
+  };
 }
 
 export async function createBookingHold(draft: Pick<BookingDraft, 'courtId' | 'date' | 'startTime' | 'endTime'>): Promise<LiveBookingHold> {
