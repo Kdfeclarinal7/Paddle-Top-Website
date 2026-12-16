@@ -47,7 +47,7 @@ backend: Supabase `ofznfywgvkwlvxzahezd`.
 - [ ] Supabase → Authentication → Sign In / Providers → **Email** turned off (still on as of 2026-12-14; the site only offers Google).
 - [ ] Smoke test from `docs/deployment.md` passes on the deployed site.
 - [ ] Decide on going live with PayMongo (business verification, live keys).
-- [ ] Launch changes branch (`feature/launch-pricing-qr-payments`) reviewed; its three migrations pushed to hosted (see `docs/deployment.md` → "Launch changes").
+- [x] Launch changes branch (`feature/launch-pricing-qr-payments`) reviewed; its three migrations pushed to hosted (see `docs/deployment.md` → "Launch changes"). Pushed 2026-12-16 with owner approval after a dry run.
 - [ ] Rates by time of day entered (e.g. 8 AM–4 PM ₱200, 4 PM–12 AM ₱300); closing time set to Midnight.
 - [ ] No-refund policy text written and reviewed (see owner guide, item 7, including the legal caution).
 - [ ] GCash QR uploaded (BDO when available); payment mode switched to QR; payment/verify windows confirmed by the owner.
