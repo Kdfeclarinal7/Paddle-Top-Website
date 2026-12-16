@@ -21,7 +21,7 @@ backend: Supabase `ofznfywgvkwlvxzahezd`.
 | Production dependencies | `npm audit --omit=dev`: 0 vulnerabilities | |
 | PayMongo **sandbox** (real test API) | **Not done** — needs test keys | `docs/payments.md` → Sandbox verification |
 | Real money / live mode | **Not done** — owner decision | |
-| Hosted Supabase migrations | **Applied** to `ofznfywgvkwlvxzahezd` by the owner (all 8; local filenames renamed to match the hosted history, contents unchanged). Owner-verified: 4 enabled courts, both owner accounts kept, RLS on all 13 app tables, no reservations/holds/payments/orders/ledger rows, 5 hidden sample paddles, `payment_*` RPCs service_role only | `docs/deployment.md` |
+| Hosted Supabase migrations | **Applied** to `ofznfywgvkwlvxzahezd` by the owner (all 11: the first 8, local filenames renamed to match the hosted history, contents unchanged; the 3 launch migrations on 2026-12-16). Checked 2026-12-16: 4 enabled courts, both owner accounts kept, RLS on all 18 app tables, no reservations/payments/orders/ledger rows (DEMO records removed), 5 hidden sample paddles, `payment_*` RPCs service_role only | `docs/deployment.md` |
 | Hosted Edge Functions | **Deployed** (`payments`, `paymongo-webhook`, `verify_jwt=false`, `SITE_URL` set). Without PayMongo secrets both answer 503 "not configured"; the booking page says online payment is not configured yet | `docs/payments.md` → Configuration |
 | PayMongo secrets | **Not set** — waiting on PayMongo owner identity verification | `docs/payments.md` |
 | Cloudflare Pages deploy | **Live**, builds `main` automatically; deploy commit checked with `wrangler pages deployment list` | `docs/deployment.md` |
@@ -40,18 +40,26 @@ backend: Supabase `ofznfywgvkwlvxzahezd`.
 - [x] Owners provisioned (the two existing approved accounts were preserved).
 - [x] Edge Functions deployed (PayMongo **test** secrets and webhook still to do).
 - [ ] Settings filled with real values (temporary demo values are in place: PHP 300/h, 8 AM–10 PM, 14 days, 0-min lead, 10-min hold, 48-h paddle pickup); policy text reviewed.
-- [ ] DEMO records removed before launch with `supabase/manual/remove_demo_records.sql` (rolls back unless you change it to COMMIT).
+- [x] DEMO records removed before launch with `supabase/manual/remove_demo_records.sql` (rolls back unless you change it to COMMIT). Done 2026-12-16.
 - [ ] Sample paddles priced/published or removed; product photos licensed.
 - [ ] PayMongo test keys set; sandbox checklist in `docs/payments.md` passes.
 - [x] Cloudflare Pages connected; deep links work; Google sign-in redirect URLs updated.
 - [ ] Supabase → Authentication → Sign In / Providers → **Email** turned off (still on as of 2026-12-14; the site only offers Google).
 - [ ] Smoke test from `docs/deployment.md` passes on the deployed site.
 - [ ] Decide on going live with PayMongo (business verification, live keys).
+- [x] Launch changes branch (`feature/launch-pricing-qr-payments`) reviewed; its three migrations pushed to hosted (see `docs/deployment.md` → "Launch changes"). Pushed 2026-12-16 with owner approval after a dry run.
+- [ ] Rates by time of day entered (e.g. 8 AM–4 PM ₱200, 4 PM–12 AM ₱300); closing time set to Midnight.
+- [ ] No-refund policy text written and reviewed (see owner guide, item 7, including the legal caution).
+- [ ] GCash QR uploaded (BDO when available); payment mode switched to QR; payment/verify windows confirmed by the owner.
+- [ ] One real ₱-small QR payment made, verified in the Desk, and the test booking cancelled.
 
 ## Known limitations
 
 - Online payment exists for court bookings only; paddle orders are pay-at-pickup.
-- Refunds, rescheduling and cancellations are owner-handled; customers have no self-service.
+- Refunds, rescheduling and cancellations are owner-handled; customers have no self-service except pasalo (hand a paid booking to another player).
+- QR payments are confirmed only by the owner; nothing notifies the owner except the Payments badge while the Desk is open. Customers see status updates by polling (20 s) on the booking page and in My Bookings.
+- QR proofs and QR images stay in Storage; nothing deletes old proofs yet.
+- `payment_mode` is enforced only on the QR side: the PayMongo Edge Function does not check it, so a customer calling it directly while the mode is `manual_qr` could still start a PayMongo checkout if PayMongo secrets are set. Today they are not set on the hosted project, so it fails closed. QR refuses a hold that already has a PayMongo checkout; the reverse is not checked. Even if both were paid, the slot claim allows one booking and the other payment lands in reconciliation, never a double booking.
 - Closures warn about overlapping bookings but never cancel or notify players automatically.
 - Analytics aggregate in the browser over at most 5,000 ledger rows per range (fine for one venue; move to a SQL view if exceeded).
 - No email/SMS notifications beyond PayMongo's own receipt.

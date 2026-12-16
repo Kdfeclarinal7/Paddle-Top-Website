@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Clock, CreditCard, ShieldCheck, XCircle } from 'lucide-react';
-import type { LiveBookingHold } from '../../services/bookingService';
+import type { LiveBookingHold, PaymentMode } from '../../services/bookingService';
 import { serverNow } from '../../lib/supabase';
 
 interface ActiveHoldViewProps {
   hold: LiveBookingHold;
+  paymentMode: PaymentMode | null;
   releasing: boolean;
   paying: boolean;
   checkoutStarted: boolean;
@@ -18,8 +19,9 @@ function remainingSeconds(iso: string): number {
 }
 
 export const ActiveHoldView: React.FC<ActiveHoldViewProps> = ({
-  hold, releasing, paying, checkoutStarted, onPay, onRelease, onExpired,
+  hold, paymentMode, releasing, paying, checkoutStarted, onPay, onRelease, onExpired,
 }) => {
+  const qr = paymentMode === 'manual_qr';
   // This countdown is display-only. Server expiry and slot claims are authoritative.
   const [seconds, setSeconds] = useState(() => remainingSeconds(hold.expires_at));
   const expiryNotifiedFor = useRef<string | null>(null);
@@ -96,16 +98,19 @@ export const ActiveHoldView: React.FC<ActiveHoldViewProps> = ({
       </div>
 
       <p className="text-xs text-neutral-500 dark:text-neutral-400">
-        These hours are held for you while you pay. Your booking is confirmed only after
-        the payment provider confirms your payment.
+        {paymentMode === 'off'
+          ? 'Online payment is turned off right now. Please contact the venue to book these hours.'
+          : qr
+            ? 'These hours are held for you while you pay by QR. Your booking is confirmed once the venue has checked your payment.'
+            : 'These hours are held for you while you pay. Your booking is confirmed only after the payment provider confirms your payment.'}
       </p>
 
       <div className="flex flex-col sm:flex-row gap-3">
-        <button type="button" disabled={paying || releasing || seconds <= 0} onClick={onPay}
+        {paymentMode !== 'off' && <button type="button" disabled={paying || releasing || seconds <= 0} onClick={onPay}
           className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold rounded-xl bg-[#84CC16] hover:bg-[#A3E635] text-[#0A1120] shadow-md transition-all active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer">
           <CreditCard className="w-4 h-4" />
-          {paying ? 'Opening secure checkout…' : checkoutStarted ? 'Continue Payment' : 'Proceed to Payment'}
-        </button>
+          {qr ? 'Pay by QR (GCash / bank)' : paying ? 'Opening secure checkout…' : checkoutStarted ? 'Continue Payment' : 'Proceed to Payment'}
+        </button>}
         <button type="button" disabled={paying || releasing || seconds <= 0} onClick={onRelease}
           className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-lg border border-neutral-200 dark:border-white/10 text-neutral-600 dark:text-neutral-300 hover:text-rose-600 dark:hover:text-rose-400 disabled:opacity-50 cursor-pointer">
           <XCircle className="w-4 h-4" />

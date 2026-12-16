@@ -171,7 +171,7 @@ export const MobileBookingFlow: React.FC<MobileBookingFlowProps> = ({
                   {slot.displayHourRange}
                 </div>
                 <div className={`text-[10px] ${isSelected ? 'text-[#0A1120]/80' : isAdjacent ? 'text-[#4D7C0F] dark:text-[#A3E635]' : 'text-neutral-400'}`}>
-                  {isSelected ? 'Selected in reservation' : isAdjacent ? '+ Tap to extend session' : '1-Hour Block Available'}
+                  {isSelected ? 'Selected in reservation' : isAdjacent ? '+ Tap to extend session' : `₱${slot.pricePhp.toLocaleString()} · 1 hour`}
                 </div>
               </div>
 

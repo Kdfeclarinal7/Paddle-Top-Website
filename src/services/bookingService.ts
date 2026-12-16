@@ -6,7 +6,7 @@ import { supabase } from '../lib/supabase';
 export function formatMinutesToTime(minutes: number): string {
   const hours = Math.floor(minutes / 60);
   const mins = minutes % 60;
-  const ampm = hours >= 12 ? 'PM' : 'AM';
+  const ampm = hours % 24 >= 12 ? 'PM' : 'AM'; // 24:00 = midnight close
   const displayHours = hours % 12 === 0 ? 12 : hours % 12;
   const displayMins = mins === 0 ? '00' : mins < 10 ? `0${mins}` : mins;
   return `${displayHours}:${displayMins} ${ampm}`;
@@ -122,12 +122,11 @@ export function handleHourlySlotToggle(
 }
 
 
-type ServerSlot = { time: string; status: SlotStatus };
+type ServerSlot = { time: string; status: SlotStatus; price_php: number | string };
 type ServerCourt = { court_id: CourtId; court_name: string; slots: ServerSlot[] };
 interface AvailabilityResponse {
   configured: boolean;
   message: string | null;
-  hourly_rate_php: number | string | null;
   hold_duration_minutes: number | null;
   courts: ServerCourt[];
 }
@@ -135,7 +134,6 @@ interface AvailabilityResponse {
 export interface AvailabilityResult {
   configured: boolean;
   message: string | null;
-  hourlyRatePhp: number | null;
   holdDurationMinutes: number | null;
   schedules: CourtSchedule[];
 }
@@ -158,7 +156,7 @@ export async function fetchCourtAvailability(date: string): Promise<Availability
   if (!supabase) {
     return {
       configured: false, message: 'Online booking is not configured yet.',
-      hourlyRatePhp: null, holdDurationMinutes: null, schedules: [],
+      holdDurationMinutes: null, schedules: [],
     };
   }
   const { data, error } = await supabase.rpc('get_court_availability', { p_date: date });
@@ -167,13 +165,8 @@ export async function fetchCourtAvailability(date: string): Promise<Availability
   if (!response?.configured) {
     return {
       configured: false, message: response?.message ?? 'Online booking is not configured yet.',
-      hourlyRatePhp: null, holdDurationMinutes: null, schedules: [],
+      holdDurationMinutes: null, schedules: [],
     };
-  }
-
-  const rate = Number(response.hourly_rate_php);
-  if (!Number.isFinite(rate) || rate < 0) {
-    throw new Error('Invalid hourly rate from venue settings.');
   }
 
   const schedules: CourtSchedule[] = (response.courts ?? []).map((court) => ({
@@ -186,6 +179,8 @@ export async function fetchCourtAvailability(date: string): Promise<Availability
       const endTime = String(endHour).padStart(2, '0') + ':00';
       const displayTime = formatMinutesToTime(minutes);
       const displayEndTime = formatMinutesToTime(endMinutes);
+      const pricePhp = Number(slot.price_php);
+      if (!Number.isFinite(pricePhp) || pricePhp < 0) throw new Error('Invalid court rate from venue settings.');
       return {
         time: slot.time,
         displayTime,
@@ -195,6 +190,7 @@ export async function fetchCourtAvailability(date: string): Promise<Availability
         status: ['available','booked','held','past'].includes(slot.status) ? slot.status : 'booked',
         period: minutes < 720 ? 'morning' : minutes < 1020 ? 'afternoon' : 'evening',
         minutesFromMidnight: minutes,
+        pricePhp,
       };
     }),
   }));
@@ -202,14 +198,20 @@ export async function fetchCourtAvailability(date: string): Promise<Availability
   return {
     configured: true,
     message: null,
-    hourlyRatePhp: rate,
     holdDurationMinutes: response.hold_duration_minutes,
     schedules,
   };
 }
 
-export function calculatePrice(hours: number, hourlyRatePhp: number): number {
-  return Math.max(0, hours) * hourlyRatePhp;
+// Estimate shown before the hold; the server prices the hold itself.
+// Breakdown groups hours by rate, e.g. "2 × ₱200 + 1 × ₱300".
+export function summarizePrice(prices: number[]): { total: number; breakdown: string } {
+  const counts = new Map<number, number>();
+  for (const p of prices) counts.set(p, (counts.get(p) ?? 0) + 1);
+  return {
+    total: prices.reduce((a, b) => a + b, 0),
+    breakdown: [...counts].map(([rate, n]) => `${n} × ₱${rate.toLocaleString()}`).join(' + '),
+  };
 }
 
 export async function createBookingHold(draft: Pick<BookingDraft, 'courtId' | 'date' | 'startTime' | 'endTime'>): Promise<LiveBookingHold> {
@@ -312,4 +314,108 @@ export async function fetchMyReservations(userId: string): Promise<MyReservation
     .order('starts_at', { ascending: false }).limit(100);
   if (error) throw new Error(error.message);
   return (data ?? []) as unknown as MyReservation[];
+}
+
+// ---------------------------------------------------------------- pasalo (booking transfer)
+
+export interface MyTransfer {
+  id: string;
+  reservation_id: string;
+  status: 'open' | 'accepted' | 'cancelled' | 'expired';
+  to_first_name: string | null;
+  created_at: string;
+  expires_at: string;
+  accepted_at: string | null;
+  reference_code: string;
+  starts_at: string;
+  ends_at: string;
+  court_name: string;
+}
+
+export interface TransferPreview {
+  status: MyTransfer['status'];
+  from_first_name: string;
+  is_mine: boolean;
+  court_name: string;
+  starts_at: string;
+  ends_at: string;
+  expires_at: string;
+  problem: string | null;
+}
+
+async function call<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
+  if (!supabase) throw new Error('Online booking is not configured yet.');
+  const { data, error } = await supabase.rpc(fn, args);
+  if (error) throw new Error(error.message);
+  return data as T;
+}
+
+export const createTransfer = (reservationId: string) =>
+  call<{ id: string; code: string; expires_at: string }>('create_reservation_transfer', { p_reservation_id: reservationId });
+export const cancelTransfer = (transferId: string) => call<void>('cancel_reservation_transfer', { p_transfer_id: transferId });
+export const fetchMyTransfers = () => call<MyTransfer[]>('list_my_reservation_transfers');
+export const previewTransfer = (code: string) => call<TransferPreview>('get_reservation_transfer', { p_code: code });
+export const acceptTransfer = (code: string) =>
+  call<{ reservation_id: string; reference_code: string }>('accept_reservation_transfer', { p_code: code });
+
+// ---------------------------------------------------------------- manual QR payments
+
+export type PaymentMode = 'manual_qr' | 'paymongo' | 'off';
+
+export interface QrAccount {
+  id: string;
+  label: string;
+  account_name: string | null;
+  image_path: string;
+}
+
+export interface PaymentOptions {
+  payment_mode: PaymentMode;
+  manual_payment_window_minutes: number;
+  manual_verify_window_minutes: number;
+  qr_accounts: QrAccount[];
+}
+
+export interface MyManualPayment {
+  id: string;
+  hold_id: string;
+  amount_php: number;
+  payment_code: string;
+  status: 'awaiting_payment' | 'expired' | 'submitted' | 'partially_paid' | 'confirmed' | 'rejected' | 'needs_reconciliation';
+  qr_account: QrAccount | null;
+  received_total_php: number;
+  excess_php: number;
+  excess_status: 'none' | 'to_return' | 'returned';
+  rejection_reason: string | null;
+  reconciliation_reason: string | null;
+  submitted_at: string | null;
+  created_at: string;
+  reservation_reference: string | null;
+  receipts: { payer_reference: string; reported_amount_php: number; created_at: string }[];
+  hold: { court_name: string; starts_at: string; ends_at: string } | null;
+}
+
+export const fetchPaymentOptions = () => call<PaymentOptions>('get_payment_options');
+export const fetchMyManualPayments = () => call<MyManualPayment[]>('list_my_manual_payments');
+export const beginManualPayment = (holdId: string, qrAccountId: string) =>
+  call<MyManualPayment>('begin_manual_payment', { p_hold_id: holdId, p_qr_account_id: qrAccountId, p_policy_accepted: true });
+export const cancelManualPayment = (paymentId: string) => call<void>('cancel_manual_payment', { p_payment_id: paymentId });
+export const qrImageUrl = (path: string) =>
+  supabase ? supabase.storage.from('payment-qr').getPublicUrl(path).data.publicUrl : '';
+
+export const PROOF_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+
+// Uploads the screenshot into the customer's own folder, then records the receipt.
+export async function submitManualPayment(
+  payment: MyManualPayment, userId: string, reference: string, amountPhp: number, proof: File,
+): Promise<MyManualPayment> {
+  if (!supabase) throw new Error('Online booking is not configured yet.');
+  if (!PROOF_TYPES.includes(proof.type)) throw new Error('The screenshot must be a PNG, JPEG or WebP image.');
+  if (proof.size > 5 * 1024 * 1024) throw new Error('The screenshot must be 5 MB or smaller.');
+  const path = `${userId}/${payment.id}-${Date.now()}.${proof.type.split('/')[1]}`;
+  const { error } = await supabase.storage.from('payment-proofs').upload(path, proof, { contentType: proof.type });
+  if (error) throw new Error(error.message);
+  return call<MyManualPayment>('submit_manual_payment', {
+    p_payment_id: payment.id, p_payer_reference: reference, p_reported_amount: amountPhp, p_proof_path: path,
+  });
 }

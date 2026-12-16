@@ -4,6 +4,7 @@ import { PaddleProduct, PaddleOrder } from './paddle';
 export type AdminViewTab =
   | 'today'
   | 'reservations'
+  | 'payments'
   | 'walkins'
   | 'closures'
   | 'paddles'
@@ -73,6 +74,7 @@ export interface AdminReservation {
   createdAt: string;
   startsAt: string;
   endsAt: string;
+  transfer?: { fromName: string; toName: string; acceptedAt: string }; // accepted pasalo
 }
 
 export type ClosureScope = 'single_court' | 'all_courts';
@@ -113,15 +115,27 @@ export interface AdminTransaction {
   relatedReference?: string; // Court booking reference or Paddle Order code
 }
 
+// Hourly court rate for hours that START in [startTime, endTime). endTime may be "24:00".
+export interface RatePeriod {
+  startTime: string;
+  endTime: string;
+  ratePHP: number | null;
+}
+
 // Owner-editable venue settings. NULL means "not configured yet".
 export interface AdminVenueSettings {
-  courtHourlyRatePHP: number | null;
+  courtHourlyRatePHP: number | null; // flat fallback, used only while ratePeriods is empty
+  ratePeriods: RatePeriod[];
   operatingHoursStart: string | null; // "06:00"
   operatingHoursEnd: string | null; // "23:00"
   minLeadMinutes: number | null;
   maxBookingDaysAhead: number | null;
   holdDurationMinutes: number | null;
   paddleOrderHoldHours: number | null;
+  pasaloCutoffMinutes: number;
+  paymentMode: 'manual_qr' | 'paymongo' | 'off';
+  manualPaymentWindowMinutes: number;
+  manualVerifyWindowMinutes: number;
   venueName: string;
   venueAddress: string;
   venuePhone: string;

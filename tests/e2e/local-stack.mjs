@@ -50,12 +50,20 @@ export async function setupVenue() {
   const o = await owner();
   const { error } = await o.client.rpc('admin_update_venue_settings', {
     p_venue_name: 'PADDLE TOP (local test)', p_hourly_rate_php: 500,
-    p_opening_time: '08:00', p_closing_time: '22:00', p_max_booking_days_ahead: 365,
+    p_opening_time: '08:00', p_closing_time: '24:00', p_max_booking_days_ahead: 365,
     p_min_booking_lead_minutes: 0, p_hold_duration_minutes: 10,
     p_venue_address: null, p_venue_phone: null, p_venue_email: null,
-    p_policy_text: null, p_auto_mark_completed: false,
+    p_policy_text: 'Local test policy: no refunds for cancellations or no-shows.', p_auto_mark_completed: false,
   });
   if (error) throw error;
+  // Flat test rate and PayMongo checkout unless a spec switches them.
+  for (const [fn, args] of [
+    ['admin_set_rate_periods', { p_periods: [] }],
+    ['admin_set_payment_settings', { p_mode: 'paymongo', p_payment_window_minutes: 30, p_verify_window_minutes: 120 }],
+  ]) {
+    const r = await o.client.rpc(fn, args);
+    if (r.error) throw r.error;
+  }
   const hold = await o.client.rpc('admin_set_paddle_order_hold_hours', { p_hours: 24 });
   if (hold.error) throw hold.error;
   return o;

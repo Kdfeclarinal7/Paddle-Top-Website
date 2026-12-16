@@ -15,6 +15,7 @@ import { OwnerDeskGate } from './components/admin/OwnerDeskGate';
 import { AuthProvider } from './context/AuthContext';
 import { MyBookingsPage } from './components/account/MyBookingsPage';
 import { PoliciesPage } from './components/legal/PoliciesPage';
+import { PasaloPage } from './components/account/PasaloPage';
 
 export default function App() {
   const [currentPath, setCurrentPath] = useState<string>(() => {
@@ -95,6 +96,7 @@ export default function App() {
   const isAdminPage = currentPath === '/admin' || currentPath.startsWith('/admin');
   const isAccountPage = currentPath.startsWith('/account');
   const isPoliciesPage = currentPath.startsWith('/policies');
+  const isPasaloPage = currentPath.startsWith('/pasalo');
 
   return (
     <AuthProvider>
@@ -124,6 +126,8 @@ export default function App() {
               onNavigateHome={() => navigate('/')}
               onNavigateBookings={() => navigate('/account')}
             />
+          ) : isPasaloPage ? (
+            <PasaloPage onNavigateHome={() => navigate('/')} onNavigateBookings={() => navigate('/account')} />
           ) : isPoliciesPage ? (
             <PoliciesPage onNavigateHome={() => navigate('/')} />
           ) : isAccountPage ? (

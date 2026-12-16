@@ -4,7 +4,7 @@ import { CourtId } from '../../../types';
 import { AdminReservation } from '../../../types/admin';
 import {
   adminService, formatCurrencyPHP, formatTimeDisplay, useAsync, getTodayDateString,
-  computeCourtsStatus, computeHourlySchedule,
+  computeCourtsStatus, computeHourlySchedule, ratesCoverHours,
 } from '../../../services/adminService';
 import { AdminNotice, AdminLoading } from '../AdminStates';
 import { WalkInModal } from '../modals/WalkInModal';
@@ -111,9 +111,9 @@ export const AdminTodayView: React.FC<AdminTodayViewProps> = ({ onRefreshAll }) 
 
       {actionError && <AdminNotice tone="error">{actionError}</AdminNotice>}
 
-      {!settings.operatingHoursStart || settings.courtHourlyRatePHP === null ? (
+      {!ratesCoverHours(settings) ? (
         <AdminNotice tone="warning">
-          Venue setup incomplete: set operating hours and the hourly court rate in Settings.
+          Venue setup incomplete: set operating hours and a court rate for every open hour in Settings.
           Online booking and walk-ins stay disabled until then.
         </AdminNotice>
       ) : null}

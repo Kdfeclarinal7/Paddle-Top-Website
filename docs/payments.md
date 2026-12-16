@@ -1,9 +1,42 @@
-# Online payments (PayMongo hosted checkout)
+# Online payments
+
+`venue_settings.payment_mode` chooses the checkout: `manual_qr`, `paymongo` (default, unchanged) or `off`.
+Owner Desk → Settings → Online Payment switches it.
+
+## Manual QR payments (owner-verified)
+
+Status: implemented and tested on the local stack (SQL assertions, concurrency, Playwright). Migration
+`20261216120000_manual_qr_payments.sql`.
+
+1. Customer holds hours, clicks **Pay by QR**, picks an account (owner-uploaded QR, bucket `payment-qr`, public read,
+   owner-only write) and ticks the policy box. `begin_manual_payment` copies the amount **from the hold**, stores a
+   snapshot of the policy text and the time, makes a code like `PT-7K3Q`, and extends the hold to the payment window.
+   It refuses a hold that already started a PayMongo checkout. `cancel_manual_payment` (only before any proof) also
+   releases the hold, so cancel + begin cannot keep hours held for free.
+2. Customer pays in their own app, then submits reference number, amount sent and a screenshot (bucket
+   `payment-proofs`, private, uploads only into `<user id>/…`, read only by owners through 5-minute signed URLs).
+   `submit_manual_payment` refuses a reference already used on a live payment (compared without spaces and
+   punctuation) and, on the first proof of a round, extends the hold to `least(start, now + verify window)`.
+   A lapsed hold is not revived.
+3. Owner → **Payments**: types the amount that actually arrived (`admin_confirm_manual_payment`):
+   - below the price → `partially_paid`; the customer submits a top-up with a second reference. Each confirm adds
+     the money that arrived since the last review and sends the "received so far" the owner saw, so a double click or
+     a second tab is refused instead of counted twice. A part payment can't be confirmed before its first proof;
+   - price or more → same slot checks as `payment_record_paid`; confirmed reservation, one ledger row for the
+     **price** (method `gcash`/`bank_transfer`, `recorded_by` = owner), excess marked `to_return`;
+   - hours gone / start passed / court closed → `needs_reconciliation`, whole amount `to_return`, hold released.
+4. `admin_reject_manual_payment` (reason required, shown to the customer) releases the hold; any partial amount is `to_return`.
+   `admin_resolve_manual_reconciliation` records how money was returned. Nothing is ever kept as credit.
+
+Customers never read `manual_payments` directly (only through `list_my_manual_payments`, which omits internal notes).
+Confirm and reject take the court lock, then the payment row lock, so they cannot both succeed.
+
+## PayMongo hosted checkout
 
 Status: implemented and tested against a **local PayMongo simulator** only.
 Not yet verified with PayMongo sandbox keys, and not activated for real money.
 
-## Flow
+### Flow
 
 1. Customer selects consecutive hours and creates a hold (`create_booking_hold`).
 2. **Proceed to Payment** calls the `payments` Edge Function (`action: start`) with the customer's Supabase session.

@@ -39,7 +39,7 @@ export function formatTimeDisplay(timeStr: string): string {
   const [hStr, mStr] = timeStr.split(':');
   const h = parseInt(hStr, 10);
   const displayH = h % 12 === 0 ? 12 : h % 12;
-  return `${displayH}:${mStr} ${h >= 12 ? 'PM' : 'AM'}`;
+  return `${displayH}:${mStr} ${h % 24 >= 12 ? 'PM' : 'AM'}`;
 }
 
 export function formatCurrencyPHP(amount: number): string {
@@ -88,14 +88,17 @@ interface ReservationRow {
   origin: 'online' | 'walk_in'; status: ReservationStatus; payment_status: AdminReservation['paymentStatus'];
   total_price_php: number | string; notes: string | null; created_at: string;
   courts: { name: string } | null; financial_transactions: TxRow[] | null;
+  reservation_transfers: { from_name: string; to_name: string | null; status: string; accepted_at: string | null }[] | null;
 }
-const RES_SELECT = '*, courts(name), financial_transactions(*)';
+const RES_SELECT = '*, courts(name), financial_transactions(*), reservation_transfers(from_name, to_name, status, accepted_at)';
 
 function mapReservation(r: ReservationRow): AdminReservation {
   const startTime = manilaTime(r.starts_at);
-  const endTime = manilaTime(r.ends_at);
+  // Sessions never cross midnight, so a 00:00 end is the 24:00 close.
+  const endTime = manilaTime(r.ends_at).replace(/^00:/, '24:');
   const txs = r.financial_transactions ?? [];
   const paid = txs.find((t) => t.payment_status === 'paid');
+  const transfer = r.reservation_transfers?.find((t) => t.status === 'accepted');
   return {
     id: r.id,
     referenceCode: r.reference_code,
@@ -119,6 +122,7 @@ function mapReservation(r: ReservationRow): AdminReservation {
     createdAt: r.created_at,
     startsAt: r.starts_at,
     endsAt: r.ends_at,
+    transfer: transfer ? { fromName: transfer.from_name, toName: transfer.to_name ?? '', acceptedAt: transfer.accepted_at ?? '' } : undefined,
   };
 }
 
@@ -224,6 +228,27 @@ export function operatingHourList(settings: AdminVenueSettings | null): string[]
   return hours;
 }
 
+// Mirrors private.rate_for_hour: periods win; the flat rate applies only when there are none.
+export function rateForHour(s: AdminVenueSettings, hhmm: string): number | null {
+  if (!s.ratePeriods.length) return s.courtHourlyRatePHP;
+  const m = minutesOfDay(hhmm);
+  return s.ratePeriods.find((p) => minutesOfDay(p.startTime) <= m && m < minutesOfDay(p.endTime))?.ratePHP ?? null;
+}
+
+export const ratesCoverHours = (s: AdminVenueSettings | null) =>
+  !!s && operatingHourList(s).length > 0 && operatingHourList(s).every((h) => rateForHour(s, h) != null);
+
+// Preview only: the server prices walk-ins and extensions itself.
+export function priceForHours(s: AdminVenueSettings, startTime: string, hours: number): number | null {
+  let total = 0;
+  for (let i = 0; i < hours; i++) {
+    const rate = rateForHour(s, `${String(parseInt(startTime, 10) + i).padStart(2, '0')}:00`);
+    if (rate == null) return null;
+    total += rate;
+  }
+  return total;
+}
+
 export function computeHourlySchedule(
   date: string, settings: AdminVenueSettings | null, reservations: AdminReservation[], closures: CourtClosure[],
 ) {
@@ -256,15 +281,26 @@ const releaseExpiredPaddleOrders = () => rpc<number>('release_expired_paddle_ord
 export const adminService = {
   // --- settings & courts ---
   async getSettings(): Promise<AdminVenueSettings> {
-    const s = await fetchVenueSettings();
+    const [s, periods] = await Promise.all([
+      fetchVenueSettings(),
+      db().from('venue_rate_periods').select('start_time, end_time, hourly_rate_php').order('start_time'),
+    ]);
+    if (periods.error) throw new Error(periods.error.message);
     return {
       courtHourlyRatePHP: s?.hourly_rate_php == null ? null : Number(s.hourly_rate_php),
+      ratePeriods: (periods.data ?? []).map((p) => ({
+        startTime: p.start_time.slice(0, 5), endTime: p.end_time.slice(0, 5), ratePHP: Number(p.hourly_rate_php),
+      })),
       operatingHoursStart: s?.opening_time?.slice(0, 5) ?? null,
       operatingHoursEnd: s?.closing_time?.slice(0, 5) ?? null,
       minLeadMinutes: s?.min_booking_lead_minutes ?? null,
       maxBookingDaysAhead: s?.max_booking_days_ahead ?? null,
       holdDurationMinutes: s?.hold_duration_minutes ?? null,
       paddleOrderHoldHours: s?.paddle_order_hold_hours ?? null,
+      pasaloCutoffMinutes: s?.pasalo_cutoff_minutes ?? 60,
+      paymentMode: s?.payment_mode ?? 'paymongo',
+      manualPaymentWindowMinutes: s?.manual_payment_window_minutes ?? 30,
+      manualVerifyWindowMinutes: s?.manual_verify_window_minutes ?? 120,
       venueName: s?.venue_name ?? '',
       venueAddress: s?.venue_address ?? '',
       venuePhone: s?.venue_phone ?? '',
@@ -283,7 +319,15 @@ export const adminService = {
       p_venue_phone: s.venuePhone, p_venue_email: s.venueEmail, p_policy_text: s.policyText,
       p_auto_mark_completed: s.autoMarkCompleted,
     });
+    await rpc('admin_set_rate_periods', {
+      p_periods: s.ratePeriods.map((p) => ({ start_time: p.startTime, end_time: p.endTime, hourly_rate_php: p.ratePHP })),
+    });
     await rpc('admin_set_paddle_order_hold_hours', { p_hours: s.paddleOrderHoldHours });
+    await rpc('admin_set_pasalo_cutoff_minutes', { p_minutes: s.pasaloCutoffMinutes });
+    await rpc('admin_set_payment_settings', {
+      p_mode: s.paymentMode, p_payment_window_minutes: s.manualPaymentWindowMinutes,
+      p_verify_window_minutes: s.manualVerifyWindowMinutes,
+    });
   },
 
   async getCourts(): Promise<{ id: CourtId; name: string; enabled: boolean }[]> {
@@ -488,7 +532,82 @@ export const adminService = {
       p_product_id: productId, p_quantity: quantity, p_customer_name: customerName || null, p_payment_method: method,
     });
   },
+
+  // --- manual QR payments ---
+  // Open work: proofs to check, partial payments, and money owed back.
+  async getManualPayments(code = ''): Promise<AdminManualPayment[]> {
+    let q = db().from('manual_payments').select(MP_SELECT).order('submitted_at', { ascending: true, nullsFirst: false });
+    const term = code.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+    q = term ? q.ilike('payment_code', `%${term}%`).limit(20)
+      : q.or('status.in.(submitted,partially_paid),excess_status.eq.to_return');
+    const { data, error } = await q;
+    if (error) throw new Error(error.message);
+    return data as unknown as AdminManualPayment[];
+  },
+
+  async countPaymentsToVerify(): Promise<number> {
+    const { count, error } = await db().from('manual_payments').select('id', { count: 'exact', head: true })
+      .or('status.in.(submitted,partially_paid),excess_status.eq.to_return');
+    if (error) throw new Error(error.message);
+    return count ?? 0;
+  },
+
+  async proofUrl(path: string): Promise<string> {
+    const { data, error } = await db().storage.from('payment-proofs').createSignedUrl(path, 300);
+    if (error) throw new Error(error.message);
+    return data.signedUrl;
+  },
+
+  // expectedTotal = the "received so far" on screen; the server refuses a stale or repeated click.
+  confirmManualPayment: (id: string, receivedPhp: number, method: 'gcash' | 'bank_transfer', expectedTotal: number) =>
+    rpc<unknown>('admin_confirm_manual_payment', {
+      p_payment_id: id, p_received_amount: receivedPhp, p_method: method, p_expected_received_total: expectedTotal }),
+  rejectManualPayment: (id: string, reason: string) =>
+    rpc<unknown>('admin_reject_manual_payment', { p_payment_id: id, p_reason: reason }),
+  markMoneyReturned: (id: string, note: string) =>
+    rpc<unknown>('admin_resolve_manual_reconciliation', { p_payment_id: id, p_note: note }),
+
+  async getQrAccounts(): Promise<AdminQrAccount[]> {
+    const { data, error } = await db().from('payment_qr_accounts')
+      .select('id, label, account_name, image_path, enabled, sort_order').order('sort_order').order('label');
+    if (error) throw new Error(error.message);
+    return data as AdminQrAccount[];
+  },
+
+  // Uploads a new image (a new path each time, so cached copies never go stale), then saves the account.
+  async saveQrAccount(account: Omit<AdminQrAccount, 'id' | 'image_path'> & { id: string | null; image_path: string | null }, image: File | null) {
+    let path = account.image_path;
+    if (image) {
+      if (!['image/png', 'image/jpeg', 'image/webp'].includes(image.type)) throw new Error('The QR image must be PNG, JPEG or WebP.');
+      if (image.size > 2 * 1024 * 1024) throw new Error('The QR image must be 2 MB or smaller.');
+      path = `${crypto.randomUUID()}.${image.type.split('/')[1]}`;
+      const { error } = await db().storage.from('payment-qr').upload(path, image, { contentType: image.type });
+      if (error) throw new Error(error.message);
+    }
+    if (!path) throw new Error('Upload the QR image first.');
+    return rpc<unknown>('admin_save_qr_account', {
+      p_id: account.id, p_label: account.label, p_account_name: account.account_name || null,
+      p_image_path: path, p_enabled: account.enabled, p_sort_order: account.sort_order,
+    });
+  },
 };
+
+export interface AdminQrAccount {
+  id: string; label: string; account_name: string | null; image_path: string; enabled: boolean; sort_order: number;
+}
+
+export interface AdminManualPayment {
+  id: string; payment_code: string; status: string; amount_php: number; received_total_php: number;
+  excess_php: number; excess_status: 'none' | 'to_return' | 'returned'; customer_name: string; customer_email: string | null;
+  payer_reference: string | null; submitted_at: string | null; reconciliation_reason: string | null;
+  review_note: string | null; created_at: string;
+  payment_qr_accounts: { label: string } | null;
+  booking_holds: { starts_at: string; ends_at: string; courts: { name: string } | null } | null;
+  manual_payment_receipts: { id: string; payer_reference: string; reported_amount_php: number; received_amount_php: number | null; proof_path: string; created_at: string }[];
+}
+const MP_SELECT = 'id, payment_code, status, amount_php, received_total_php, excess_php, excess_status, customer_name, customer_email, '
+  + 'payer_reference, submitted_at, reconciliation_reason, review_note, created_at, payment_qr_accounts(label), '
+  + 'booking_holds(starts_at, ends_at, courts(name)), manual_payment_receipts(id, payer_reference, reported_amount_php, received_amount_php, proof_path, created_at)';
 
 // ---------------------------------------------------------------- analytics
 

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { UserPlus, TriangleAlert, X } from 'lucide-react';
 import { CourtId } from '../../../types';
 import { AdminPaymentMethod } from '../../../types/admin';
-import { adminService, formatCurrencyPHP, formatTimeDisplay, getTodayDateString, manilaTime, operatingHourList, PAYMENT_METHOD_LABELS, useAsync } from '../../../services/adminService';
+import { adminService, formatCurrencyPHP, formatTimeDisplay, getTodayDateString, manilaTime, operatingHourList, PAYMENT_METHOD_LABELS, priceForHours, useAsync } from '../../../services/adminService';
 
 interface WalkInModalProps {
   isOpen: boolean;
@@ -32,9 +32,8 @@ export const WalkInModal: React.FC<WalkInModalProps> = ({
   if (!isOpen) return null;
 
   const hourList = operatingHourList(settings);
-  const hourlyRate = settings?.courtHourlyRatePHP ?? null;
-  const totalAmount = hourlyRate == null ? null : hourlyRate * hours;
   const effectiveStart = hourList.includes(startTime) ? startTime : hourList[0] ?? '';
+  const totalAmount = settings && effectiveStart ? priceForHours(settings, effectiveStart, hours) : null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -44,8 +43,8 @@ export const WalkInModal: React.FC<WalkInModalProps> = ({
       setErrorMsg('Please enter player or team leader name.');
       return;
     }
-    if (!effectiveStart || hourlyRate == null) {
-      setErrorMsg('Set the hourly rate and operating hours in Settings first.');
+    if (!effectiveStart || totalAmount == null) {
+      setErrorMsg('Set operating hours and a court rate for these hours in Settings first.');
       return;
     }
 
@@ -253,7 +252,7 @@ export const WalkInModal: React.FC<WalkInModalProps> = ({
             <div>
               <span className="text-xs text-neutral-500 dark:text-neutral-400 block">{paymentMethod ? 'Total Collected' : 'Total Due'}</span>
               <span className="text-xs font-mono text-neutral-600 dark:text-neutral-300">
-                {hourlyRate == null ? 'Rate not set' : `${hours} hour${hours > 1 ? 's' : ''} × ${formatCurrencyPHP(hourlyRate)}/hr`}
+                {totalAmount == null ? 'Rate not set' : `${hours} hour${hours > 1 ? 's' : ''} · rate by time of day`}
               </span>
             </div>
             <div className="text-right">

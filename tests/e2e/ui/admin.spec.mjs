@@ -7,7 +7,7 @@ test('signed-in non-owner is refused at the owner desk', async ({ page }) => {
 });
 
 test('owner desk Today view loads live data', async ({ page, isMobile }) => {
-  if (isMobile) await page.setViewportSize({ width: 360, height: 780 }); // small Android phone
+  if (isMobile) await page.setViewportSize({ width: 320, height: 640 }); // smallest common phone width
   await signInAs(page, 'owner');
   await page.goto('/admin');
   await expect(page.getByText(/Live court occupancy/i)).toBeVisible();
@@ -52,7 +52,7 @@ test.describe('owner operations (desktop)', () => {
 
   test('settings load and save', async ({ page }) => {
     await tab(page, 'Settings');
-    await expect(page.getByLabel('Hourly Court Rate (PHP)')).toHaveValue('500');
+    await expect(page.getByLabel('Default Hourly Rate (PHP)')).toHaveValue('500');
     const pickup = page.getByLabel('Paddle Pickup Window');
     await expect(pickup).toHaveValue('24');
     await pickup.fill('48');
