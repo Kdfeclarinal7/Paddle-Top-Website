@@ -60,3 +60,20 @@ export function getDatesWindow(startDateStr: string, daysCount = 14): string[] {
   }
   return dates;
 }
+
+// The venue limit counts days AFTER today. Fourteen is only the strip width.
+export function getBookingCalendar(today: string, selected: string, daysAhead: number | null) {
+  const last = daysAhead === null ? null : addDays(today, daysAhead);
+  const date = selected < today ? today : last && selected > last ? last : selected;
+  const count = 14;
+  // Keep nearby dates on both sides and fill the strip at the two boundaries.
+  let start = addDays(date, -Math.floor((count - 1) / 2));
+  if (last && addDays(start, count - 1) > last) start = addDays(last, 1 - count);
+  if (start < today) start = today;
+
+  return {
+    date,
+    dates: getDatesWindow(start, count).filter(day => !last || day <= last),
+    nextDate: date === last ? null : addDays(date, 1),
+  };
+}

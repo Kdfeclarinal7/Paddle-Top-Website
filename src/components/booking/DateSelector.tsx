@@ -1,31 +1,37 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight, Calendar as CalendarIcon } from 'lucide-react';
-import { formatShortDate, formatDisplayDate, addDays, getTodayString } from '../../utils/dateUtils';
+import { formatShortDate, formatDisplayDate, addDays } from '../../utils/dateUtils';
 
 interface DateSelectorProps {
   selectedDate: string;
+  today: string;
+  dates: string[];
+  nextDate: string | null;
   onSelectDate: (date: string) => void;
 }
 
 export const DateSelector: React.FC<DateSelectorProps> = ({
   selectedDate,
+  today,
+  dates,
+  nextDate,
   onSelectDate,
 }) => {
-  const todayStr = getTodayString();
-  const isSelectedToday = selectedDate === todayStr;
+  const isSelectedToday = selectedDate === today;
+  const firstDate = dates[0];
+  const selectedCard = useRef<HTMLButtonElement>(null);
 
-  // Generate 14 days starting from today
-  const dates = Array.from({ length: 14 }).map((_, idx) => addDays(todayStr, idx));
-
-  const handlePrevDay = () => {
-    if (selectedDate > todayStr) {
-      onSelectDate(addDays(selectedDate, -1));
+  // Scroll just the date strip, leaving the page's vertical position alone.
+  useLayoutEffect(() => {
+    const card = selectedCard.current;
+    const strip = card?.parentElement;
+    if (!card || !strip) return;
+    const bounds = strip.getBoundingClientRect();
+    const rect = card.getBoundingClientRect();
+    if (rect.left < bounds.left || rect.right > bounds.right) {
+      strip.scrollLeft += rect.left - bounds.left - (bounds.width - rect.width) / 2;
     }
-  };
-
-  const handleNextDay = () => {
-    onSelectDate(addDays(selectedDate, 1));
-  };
+  }, [selectedDate, firstDate]);
 
   return (
     <div className="space-y-3">
@@ -47,7 +53,7 @@ export const DateSelector: React.FC<DateSelectorProps> = ({
           {!isSelectedToday && (
             <button
               type="button"
-              onClick={() => onSelectDate(todayStr)}
+              onClick={() => onSelectDate(today)}
               className="text-xs font-semibold px-2.5 py-1 rounded-md text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer"
             >
               Today
@@ -56,8 +62,8 @@ export const DateSelector: React.FC<DateSelectorProps> = ({
 
           <button
             type="button"
-            onClick={handlePrevDay}
-            disabled={selectedDate <= todayStr}
+            onClick={() => onSelectDate(addDays(selectedDate, -1))}
+            disabled={isSelectedToday}
             aria-label="Previous Day"
             className="p-1.5 rounded-lg border border-neutral-200 dark:border-white/10 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-white/5 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
           >
@@ -66,9 +72,10 @@ export const DateSelector: React.FC<DateSelectorProps> = ({
 
           <button
             type="button"
-            onClick={handleNextDay}
+            onClick={() => { if (nextDate) onSelectDate(nextDate); }}
+            disabled={!nextDate}
             aria-label="Next Day"
-            className="p-1.5 rounded-lg border border-neutral-200 dark:border-white/10 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-white/5 transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg border border-neutral-200 dark:border-white/10 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-white/5 disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
@@ -84,6 +91,7 @@ export const DateSelector: React.FC<DateSelectorProps> = ({
           return (
             <button
               key={dateStr}
+              ref={isSelected ? selectedCard : null}
               type="button"
               onClick={() => onSelectDate(dateStr)}
               aria-pressed={isSelected}
