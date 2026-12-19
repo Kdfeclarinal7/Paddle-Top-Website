@@ -25,7 +25,7 @@ import {
 import { useVenueSettings } from '../../services/venueService';
 import { ManualPaymentPanel } from './ManualPaymentPanel';
 import { BookingConfirmationView } from './BookingConfirmationView';
-import { getTodayString, addDays } from '../../utils/dateUtils';
+import { getTodayString, getBookingCalendar } from '../../utils/dateUtils';
 import { DateSelector } from './DateSelector';
 import { DesktopScheduleGrid } from './DesktopScheduleGrid';
 import { MobileBookingFlow } from './MobileBookingFlow';
@@ -60,8 +60,11 @@ export const BookingPage: React.FC<BookingPageProps> = ({
   const persistedSelection = useMemo(readPendingBooking, []);
   const initialCourtApplied = useRef(false);
 
-  // The selection is only UX state; no real hold is created during Phase 2.
-  const [selectedDate, setSelectedDate] = useState<string>(persistedSelection?.date ?? getTodayString());
+  const today = getTodayString();
+  const [requestedDate, setRequestedDate] = useState(persistedSelection?.date ?? today);
+  const { date: selectedDate, dates, nextDate } = getBookingCalendar(
+    today, requestedDate, venue?.max_booking_days_ahead ?? null,
+  );
   const [selectedCourtId, setSelectedCourtId] = useState<CourtId>(persistedSelection?.courtId ?? initialCourtId);
   const [selectedTimes, setSelectedTimes] = useState<string[]>(persistedSelection?.selectedTimes ?? []);
   const [selectionNotice, setSelectionNotice] = useState<string | null>(null);
@@ -86,6 +89,17 @@ export const BookingPage: React.FC<BookingPageProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   const [showAuthGate, setShowAuthGate] = useState<boolean>(false);
+
+  const selectDate = useCallback((date: string) => {
+    setRequestedDate(date);
+    setSelectedTimes([]);
+    setSelectionNotice(null);
+  }, []);
+
+  // Clear stale draft hours if the date is now outside the booking window.
+  useEffect(() => {
+    if (requestedDate !== selectedDate) selectDate(selectedDate);
+  }, [requestedDate, selectedDate, selectDate]);
 
   // Avoid resetting a restored OAuth draft on first render.
   useEffect(() => {
@@ -545,11 +559,10 @@ export const BookingPage: React.FC<BookingPageProps> = ({
                 <div className="bg-white dark:bg-[#0E172A] p-5 sm:p-6 rounded-2xl border border-neutral-200/80 dark:border-white/10 shadow-xs">
                   <DateSelector
                     selectedDate={selectedDate}
-                    onSelectDate={(date) => {
-                      setSelectedDate(date);
-                      setSelectedTimes([]);
-                      setSelectionNotice(null);
-                    }}
+                    today={today}
+                    dates={dates}
+                    nextDate={nextDate}
+                    onSelectDate={selectDate}
                   />
                 </div>
 
@@ -559,8 +572,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({
                   </div>
                 ) : isAllFullyBooked ? (
                   <BookingEmptyState
-                    date={selectedDate}
-                    onChangeDate={() => setSelectedDate(addDays(selectedDate, 1))}
+                    onChangeDate={nextDate ? () => selectDate(nextDate) : undefined}
                   />
                 ) : (
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">

@@ -38,8 +38,7 @@ export const BookingErrorState: React.FC<BookingErrorStateProps> = ({
 };
 
 interface BookingEmptyStateProps {
-  date: string;
-  onChangeDate: () => void;
+  onChangeDate?: () => void;
 }
 
 export const BookingEmptyState: React.FC<BookingEmptyStateProps> = ({
@@ -60,13 +59,15 @@ export const BookingEmptyState: React.FC<BookingEmptyStateProps> = ({
         </p>
       </div>
 
-      <button
-        type="button"
-        onClick={onChangeDate}
-        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0A1120] hover:bg-[#14223C] dark:bg-white dark:text-[#0A1120] text-white text-sm font-bold transition-all cursor-pointer"
-      >
-        <span>Browse Next Available Date</span>
-      </button>
+      {onChangeDate && (
+        <button
+          type="button"
+          onClick={onChangeDate}
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0A1120] hover:bg-[#14223C] dark:bg-white dark:text-[#0A1120] text-white text-sm font-bold transition-all cursor-pointer"
+        >
+          <span>Browse Next Available Date</span>
+        </button>
+      )}
     </div>
   );
 };
