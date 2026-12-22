@@ -71,6 +71,9 @@ test.describe('owner operations (desktop)', () => {
     await tab(page, 'Paddles & Orders');
     await page.getByRole('button', { name: 'Add Paddle Model' }).click();
     await page.getByPlaceholder('e.g. PT Sample Paddle Apex').fill(model);
+    await page.getByLabel('Price in PHP').fill('3500');
+    await page.getByLabel('Stock quantity').fill('1');
+    await page.getByLabel('Visible in Public Shop').check();
     const file = page.getByLabel('Upload paddle photo');
     const preview = page.getByAltText('Paddle photo preview');
     const dimensions = img => img.evaluate(el => [el.naturalWidth, el.naturalHeight]);
@@ -94,6 +97,17 @@ test.describe('owner operations (desktop)', () => {
     const thumb = row.locator('img');
     await expect(thumb).toHaveAttribute('src', /paddle-photos\/.+\/thumb$/);
     await expect.poll(() => dimensions(thumb)).toEqual([640, 320]);
+
+    const shop = await page.context().newPage();
+    await shop.goto('/paddles');
+    const cardPhoto = shop.getByAltText(model, { exact: true }).first();
+    await expect(cardPhoto).toHaveAttribute('src', await thumb.getAttribute('src'));
+    await cardPhoto.click();
+    const full = shop.getByRole('link', { name: 'Open full-size paddle photo' });
+    await expect(full).toHaveAttribute('href', /paddle-photos\/.+\/detail$/);
+    await expect.poll(() => dimensions(full.locator('img'))).toEqual([2000, 1000]);
+    await shop.close();
+
     await row.getByRole('button', { name: 'Edit' }).click();
     await expect(preview).toHaveAttribute('src', /paddle-photos\/.+\/detail$/);
     await choose(400);
@@ -101,7 +115,7 @@ test.describe('owner operations (desktop)', () => {
     await page.getByRole('button', { name: 'Save Changes' }).click();
     await expect.poll(() => dimensions(thumb)).toEqual([400, 200]);
     await row.getByRole('button', { name: 'Edit' }).click();
-    await page.getByRole('button', { name: 'Remove photo' }).click();
+    await page.getByRole('button', { name: 'Remove photo', exact: true }).click();
     await expect(page.getByLabel('Product Photo URL (optional)')).toBeVisible();
     await page.getByRole('button', { name: 'Save Changes' }).click();
     await expect(preview).toHaveCount(0);
