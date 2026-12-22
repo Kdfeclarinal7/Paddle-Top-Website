@@ -66,6 +66,49 @@ test.describe('owner operations (desktop)', () => {
     await expect(page.getByText('Venue settings saved.')).toBeVisible();
   });
 
+  test('owner previews, uploads, replaces and removes a paddle photo', async ({ page }) => {
+    const model = `Photo Test ${Date.now()}`;
+    await tab(page, 'Paddles & Orders');
+    await page.getByRole('button', { name: 'Add Paddle Model' }).click();
+    await page.getByPlaceholder('e.g. PT Sample Paddle Apex').fill(model);
+    const file = page.getByLabel('Upload paddle photo');
+    const preview = page.getByAltText('Paddle photo preview');
+    const dimensions = img => img.evaluate(el => [el.naturalWidth, el.naturalHeight]);
+    const choose = async width => {
+      const png = await page.evaluate(w => {
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = w / 2;
+        canvas.getContext('2d').fillRect(0, 0, w / 2, w / 2);
+        return canvas.toDataURL().split(',')[1];
+      }, width);
+      await file.setInputFiles({ name: 'test.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+    };
+    await file.setInputFiles({ name: 'bad.png', mimeType: 'image/png', buffer: Buffer.from('invalid') });
+    await expect(page.getByText(/could not be opened/)).toBeVisible();
+    await choose(2400);
+    await expect.poll(() => dimensions(preview)).toEqual([2000, 1000]);
+    await page.getByRole('button', { name: 'Create Paddle' }).click();
+
+    const row = page.getByRole('row', { name: new RegExp(model) });
+    const thumb = row.locator('img');
+    await expect(thumb).toHaveAttribute('src', /paddle-photos\/.+\/thumb$/);
+    await expect.poll(() => dimensions(thumb)).toEqual([640, 320]);
+    await row.getByRole('button', { name: 'Edit' }).click();
+    await expect(preview).toHaveAttribute('src', /paddle-photos\/.+\/detail$/);
+    await choose(400);
+    await expect.poll(() => dimensions(preview)).toEqual([400, 200]);
+    await page.getByRole('button', { name: 'Save Changes' }).click();
+    await expect.poll(() => dimensions(thumb)).toEqual([400, 200]);
+    await row.getByRole('button', { name: 'Edit' }).click();
+    await page.getByRole('button', { name: 'Remove photo' }).click();
+    await expect(page.getByLabel('Product Photo URL (optional)')).toBeVisible();
+    await page.getByRole('button', { name: 'Save Changes' }).click();
+    await expect(preview).toHaveCount(0);
+    await expect(thumb).toHaveCount(0);
+    await expect(row).toBeVisible();
+  });
+
   test('create a paddle, sell one at the counter, see it in the ledger', async ({ page }) => {
     const model = `Test Paddle ${Date.now()}`;
     await tab(page, 'Paddles & Orders');

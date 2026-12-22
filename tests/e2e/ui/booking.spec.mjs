@@ -89,3 +89,23 @@ test('date cards follow the selected day into January and stop at the venue limi
   await expect(button('Previous Day')).toBeDisabled();
   await expect(page.getByText('Saturday, Dec 19, 2026')).toBeVisible();
 });
+
+test('closed hours show a public reason even when no hours are bookable', async ({ page }) => {
+  let allClosed = false;
+  await page.route('**/rest/v1/rpc/get_court_availability', route => route.fulfill({ json: {
+    configured: true, hold_duration_minutes: 10,
+    courts: [{ court_id: 'court-1', court_name: 'Court 1', slots: [
+      { time: '08:00', status: 'closed', closure_reason: allClosed ? 'Holiday' : 'Maintenance', price_php: 200 },
+      { time: '09:00', status: allClosed ? 'closed' : 'booked', closure_reason: allClosed ? 'Holiday' : null, price_php: 200 },
+    ] }],
+  } }));
+  await page.goto('/booking');
+  const visible = pattern => page.getByText(pattern).filter({ visible: true });
+  await expect(visible(/Maintenance/)).toHaveCount(1);
+  await expect(visible(/^Closed$/).last()).toBeVisible();
+  await expect(visible(/^Booked$/).last()).toBeVisible();
+  allClosed = true;
+  await page.getByRole('button', { name: 'Next Day' }).click();
+  await expect(visible(/Holiday/)).toHaveCount(2);
+  await expect(page.getByRole('button', { name: /^Available/ })).toHaveCount(0);
+});

@@ -29,7 +29,7 @@ Under **Courts** you can disable a court long-term. For a few hours or days, use
   - **Register Walk-In**: pick court, date, start time, hours, name. Choose how they paid, or *Not yet paid* if they'll pay later.
   - Click a booking to check in, mark completed or no-show, extend the session, record a payment, or cancel.
 - **Reservations** — search by name, phone, email or reference code (searches all dates), or browse Today/Tomorrow/Upcoming/Past.
-- **Closures** — block a court or the whole venue for maintenance, rain or events. Existing bookings in that window are listed so you can contact the players; they are not cancelled automatically.
+- **Closures** — block a court or the whole venue for maintenance, rain or events. Customers see **Closed** and the chosen reason on the affected hours. Choose **Other** to write your own public explanation, such as “Holiday hours”. Keep personal information out of it. A staff note entered with a preset reason stays private. Existing bookings in that window are listed so you can contact the players; they are not cancelled automatically.
 
 ## Money
 
@@ -49,7 +49,9 @@ Under **Courts** you can disable a court long-term. For a few hours or days, use
 
 ## Paddles
 
-- **Add Paddle Model**: name, price, stock, photo URL (only use photos you own or are licensed to use). New paddles start hidden; tick *Visible in Public Shop* when ready. A paddle cannot be published without a price.
+- **Add Paddle Model**: enter the name, price and stock. New paddles start hidden; tick *Visible in Public Shop* when ready. A paddle cannot be published without a price.
+- **Product photo** — upload a JPG, PNG or WebP up to 20 MB, or paste an HTTPS image link. Preview the photo and save. Choose **Replace photo** to change the file or **Remove photo** to return to the illustration or enter a link. Use only photos you own or have permission to share. Uploaded photos have public URLs even when the product is hidden.
+- The shop uses a smaller thumbnail. Customers can open the larger image in the paddle details. Uploads keep their proportions up to 2,000 pixels on the longest side. Keep your original for future edits.
 - **Sell** records a counter sale and reduces stock. **+1 / −1** adjusts stock for deliveries or corrections.
 - **Customer Pickup Orders**: customers reserve online and pay when they pick up. Confirm → Mark Ready → Record Payment → Mark Picked Up. Cancelling returns the stock.
 - Each unpaid order shows its *Pick up by* deadline. After it passes, the order is marked **Expired** and the paddle goes back on sale automatically. If the customer turns up later, use **Sell** for a counter sale instead.

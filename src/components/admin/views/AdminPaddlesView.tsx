@@ -55,7 +55,7 @@ export const AdminPaddlesView: React.FC<AdminPaddlesViewProps> = ({ onRefreshAll
 
   const handleRemove = (p: PaddleProduct) => {
     if (!window.confirm(`Remove ${p.name}? Products with past orders are archived instead of deleted.`)) return;
-    run(() => adminService.removePaddleProduct(p.id), `${p.name} removed from the catalog.`);
+    run(() => adminService.removePaddleProduct(p), `${p.name} removed from the catalog.`);
   };
 
   const handleCounterSale = async (e: React.FormEvent) => {
@@ -195,7 +195,9 @@ export const AdminPaddlesView: React.FC<AdminPaddlesViewProps> = ({ onRefreshAll
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-3">
                           <div className="w-10 h-12 flex items-center justify-center bg-neutral-100 dark:bg-white/5 rounded-lg p-0.5 shrink-0 overflow-hidden">
-                            <PaddleGraphic product={p} size="sm" className="!h-10 !w-8 transform scale-75" />
+                            {p.imageUrl
+                              ? <img src={p.thumbnailUrl ?? p.imageUrl} alt={p.name} className="w-full h-full object-contain" />
+                              : <PaddleGraphic product={p} size="sm" className="!h-10 !w-8 transform scale-75" />}
                           </div>
                           <div>
                             <div className="font-bold text-neutral-900 dark:text-white">

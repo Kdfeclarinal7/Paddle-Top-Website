@@ -58,7 +58,7 @@ export const PaddleCard: React.FC<PaddleCardProps> = ({
           className="cursor-pointer py-2 flex items-center justify-center transition-transform duration-300 group-hover:scale-[1.02]"
         >
           {product.imageUrl ? (
-            <img src={product.imageUrl} alt={product.name} loading="lazy" className="max-h-64 w-full object-contain" />
+            <img src={product.thumbnailUrl ?? product.imageUrl} alt={product.name} loading="lazy" className="max-h-64 w-full object-contain" />
           ) : (
             <PaddleGraphic product={product} size="md" />
           )}

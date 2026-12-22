@@ -36,6 +36,8 @@ export interface PaddleProduct {
     accent: string;
   };
   imageUrl?: string | null;
+  photoId?: string | null;
+  thumbnailUrl?: string;
   archivedAt?: string | null;
 }
 

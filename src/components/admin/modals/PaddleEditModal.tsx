@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { preparePaddlePhoto, type PaddlePhoto } from '../../../services/paddlePhotos';
+import { X, Upload } from 'lucide-react';
 import { PaddleProduct } from '../../../types/paddle';
 import { adminService } from '../../../services/adminService';
 
@@ -30,18 +31,50 @@ export const PaddleEditModal: React.FC<PaddleEditModalProps> = ({
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const [photo, setPhoto] = useState<PaddlePhoto | null>(null);
+  const [preparing, setPreparing] = useState(false);
+  const [preview, setPreview] = useState('');
+  const [photoError, setPhotoError] = useState('');
+  const managed = Boolean(paddle?.photoId && paddle.imageUrl === imageUrl);
+
+  useEffect(() => {
+    const url = photo ? URL.createObjectURL(photo.detail) : '';
+    setPreview(url);
+    return () => { if (url) URL.revokeObjectURL(url); };
+  }, [photo]);
+
   if (!isOpen) return null;
+
+  const choosePhoto = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file) return;
+    setPreparing(true);
+    setPhotoError('');
+    try {
+      setPhoto(await preparePaddlePhoto(file));
+      setImageUrl('');
+    } catch (err) {
+      setPhotoError(err instanceof Error ? err.message : 'Could not read this photo.');
+    } finally {
+      setPreparing(false);
+    }
+  };
+
+  const canPreviewLink = managed || /^https:\/\//i.test(imageUrl.trim());
+  const previewUrl = photo ? preview : canPreviewLink ? imageUrl.trim() : '';
+
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
-    if (!name.trim()) return;
+    if (saving || preparing || !name.trim()) return;
     const pricePHP = price.trim() === '' ? null : Number(price);
     if (visible && pricePHP == null) {
       setErrorMsg('Set a price before making this paddle visible in the shop.');
       return;
     }
-    if (imageUrl.trim() && !/^https:\/\//i.test(imageUrl.trim())) {
+    if (!managed && imageUrl.trim() && !/^https:\/\//i.test(imageUrl.trim())) {
       setErrorMsg('Image URL must start with https:// (use a licensed image you host).');
       return;
     }
@@ -68,7 +101,7 @@ export const PaddleEditModal: React.FC<PaddleEditModalProps> = ({
 
     setSaving(true);
     try {
-      const saved = await adminService.savePaddleProduct(item, !isEditing);
+      const saved = await adminService.savePaddleProduct(item, paddle ?? null, photo);
       // Stock moves only through admin_adjust_paddle_stock so concurrent sales are never overwritten.
       const delta = Math.max(0, stockQuantity) - (paddle?.stockQuantity ?? 0);
       if (delta !== 0) await adminService.adjustPaddleStock(saved.id, delta);
@@ -82,8 +115,8 @@ export const PaddleEditModal: React.FC<PaddleEditModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm overflow-y-auto">
-      <div className="relative w-full max-w-lg bg-white dark:bg-[#0B1528] rounded-2xl border border-neutral-200 dark:border-white/10 shadow-2xl overflow-hidden my-8">
+    <div className="fixed inset-0 z-50 flex items-start justify-center p-4 bg-black/70 backdrop-blur-sm overflow-y-auto">
+      <div className="relative self-center-safe w-full max-w-lg bg-white dark:bg-[#0B1528] rounded-2xl border border-neutral-200 dark:border-white/10 shadow-2xl overflow-hidden my-8">
         <div className="px-6 py-5 border-b border-neutral-200 dark:border-white/10 flex items-center justify-between bg-neutral-50/50 dark:bg-white/[0.02]">
           <div>
             <h3 className="text-lg font-bold text-neutral-900 dark:text-white">
@@ -95,6 +128,7 @@ export const PaddleEditModal: React.FC<PaddleEditModalProps> = ({
           </div>
           <button
             type="button"
+            disabled={saving}
             onClick={onClose}
             className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-600 dark:hover:text-white"
           >
@@ -103,11 +137,6 @@ export const PaddleEditModal: React.FC<PaddleEditModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          {errorMsg && (
-            <div role="alert" className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 text-red-700 dark:text-red-300 text-xs">
-              {errorMsg}
-            </div>
-          )}
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-1.5">
               Model Name *
@@ -223,24 +252,53 @@ export const PaddleEditModal: React.FC<PaddleEditModalProps> = ({
             />
           </div>
 
-          <div>
-            <label htmlFor="paddle-image" className="block text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-1.5">
-              Product Photo URL (optional)
-            </label>
-            <input
-              id="paddle-image"
-              type="url"
-              value={imageUrl}
-              placeholder="https://… (an image you own or are licensed to use)"
-              onChange={(e) => setImageUrl(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-300 dark:border-white/10 bg-white dark:bg-[#070D18] text-sm text-neutral-900 dark:text-white"
-            />
-            <span className="text-[11px] text-neutral-400 mt-1 block">Without a photo, the shop shows a labeled illustration.</span>
-          </div>
+          <fieldset disabled={preparing || saving} className="space-y-2">
+            <legend className="text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+              Product photo (optional)
+            </legend>
+            <div className="flex items-center gap-3">
+              {previewUrl && (
+                <img src={previewUrl} alt="Paddle photo preview" referrerPolicy="no-referrer"
+                  className="h-24 w-20 shrink-0 rounded-xl border border-neutral-200 dark:border-white/10 object-contain" />
+              )}
+              <div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="relative inline-flex items-center gap-2 rounded-lg bg-lime-100 px-3 py-2 text-xs font-bold text-lime-950 focus-within:ring-2 focus-within:ring-lime-500">
+                    <Upload size={14} aria-hidden="true" />
+                    {preparing ? 'Preparing…' : previewUrl ? 'Replace photo' : 'Upload photo'}
+                    <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Upload paddle photo"
+                      className="absolute inset-0 w-full opacity-0 cursor-pointer" onChange={choosePhoto} />
+                  </label>
+                  {(photo || imageUrl) && (
+                    <button type="button" className="text-xs font-medium text-rose-600 dark:text-rose-400"
+                      onClick={() => { setPhoto(null); setImageUrl(''); setPhotoError(''); }}>
+                      Remove photo
+                    </button>
+                  )}
+                </div>
+                <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">
+                  JPG, PNG or WebP up to 20 MB. Saved photos are public, even for hidden models.
+                </p>
+              </div>
+            </div>
+            {photoError && <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">{photoError}</p>}
+            {!photo && !managed && (
+              <input id="paddle-image" type="url" aria-label="Product Photo URL (optional)" value={imageUrl}
+                placeholder="Or paste an https:// image link"
+                onChange={(e) => { setImageUrl(e.target.value); setPhotoError(''); }}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-300 dark:border-white/10 bg-white dark:bg-[#070D18] text-sm text-neutral-900 dark:text-white" />
+            )}
+          </fieldset>
 
+          {errorMsg && (
+            <div role="alert" className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 text-red-700 dark:text-red-300 text-xs">
+              {errorMsg}
+            </div>
+          )}
           <div className="pt-2 flex items-center justify-end gap-3">
             <button
               type="button"
+              disabled={saving}
               onClick={onClose}
               className="px-4 py-2.5 rounded-xl text-sm font-medium text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-white/5 transition-colors"
             >
@@ -248,7 +306,7 @@ export const PaddleEditModal: React.FC<PaddleEditModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || preparing}
               className="disabled:opacity-60 px-6 py-2.5 rounded-xl bg-[#84CC16] hover:bg-[#65A30D] text-neutral-950 font-bold text-sm shadow-md transition-all active:scale-[0.98]"
             >
               {saving ? 'Saving…' : isEditing ? 'Save Changes' : 'Create Paddle'}
