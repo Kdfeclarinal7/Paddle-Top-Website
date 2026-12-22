@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import { photoUrl } from './paddlePhotos';
 import type { PaddleProduct, StockStatus } from '../types/paddle';
 
 // Row shape of public.paddle_products.
@@ -17,6 +18,7 @@ export interface PaddleRow {
   specifications: Record<string, string> | null;
   theme_color: Record<string, string> | null;
   image_url: string | null;
+  photo_id?: string | null;
   archived_at: string | null;
 }
 
@@ -52,7 +54,9 @@ export function mapPaddle(row: PaddleRow): PaddleProduct {
     themeColor: {
       face: theme.face ?? '#0A1120', bezel: theme.bezel ?? '#84CC16', accent: theme.accent ?? '#A3E635',
     },
-    imageUrl: row.image_url,
+    photoId: row.photo_id,
+    imageUrl: row.photo_id ? photoUrl(row.photo_id, 'detail') : row.image_url,
+    thumbnailUrl: row.photo_id ? photoUrl(row.photo_id, 'thumb') : undefined,
     archivedAt: row.archived_at,
   };
 }

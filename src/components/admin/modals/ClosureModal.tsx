@@ -82,8 +82,8 @@ export const ClosureModal: React.FC<ClosureModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm overflow-y-auto">
-      <div className="relative w-full max-w-lg bg-white dark:bg-[#0B1528] rounded-2xl border border-neutral-200 dark:border-white/10 shadow-2xl overflow-hidden my-8">
+    <div className="fixed inset-0 z-50 flex items-start justify-center p-4 bg-black/70 backdrop-blur-sm overflow-y-auto">
+      <div className="relative self-center-safe w-full max-w-lg bg-white dark:bg-[#0B1528] rounded-2xl border border-neutral-200 dark:border-white/10 shadow-2xl overflow-hidden my-8">
         {/* Header */}
         <div className="px-6 py-5 border-b border-neutral-200 dark:border-white/10 flex items-center justify-between bg-neutral-50/50 dark:bg-white/[0.02]">
           <div>
@@ -172,11 +172,15 @@ export const ClosureModal: React.FC<ClosureModalProps> = ({
           {/* Reason */}
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-2">
-              Reason for Closure
+              Reason for Closure (public)
             </label>
             <select
               value={reason}
-              onChange={(e) => setReason(e.target.value as ClosureReason)}
+              aria-label="Reason for Closure"
+              onChange={(e) => {
+                setReason(e.target.value as ClosureReason);
+                setCustomNote('');
+              }}
               className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-300 dark:border-white/10 bg-white dark:bg-[#070D18] text-sm text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#84CC16]"
             >
               <option value="Maintenance">Court Surface / Net Maintenance</option>
@@ -235,11 +239,13 @@ export const ClosureModal: React.FC<ClosureModalProps> = ({
           {/* Custom Note */}
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-1.5">
-              {reason === 'Other' ? 'Specific Operational Reason (Custom)' : 'Operator / Public Note (Optional)'}
+              {reason === 'Other' ? 'Public reason shown to customers' : 'Private staff note (optional)'}
             </label>
             <input
               type="text"
-              placeholder={reason === 'Other' ? 'Describe the specific operational reason...' : 'e.g. Resurfacing line repaint, estimated 3 hours'}
+              maxLength={reason === 'Other' ? 80 : 500}
+              placeholder={reason === 'Other' ? 'e.g. Christmas Day' : 'e.g. Resurfacing line repaint, estimated 3 hours'}
+              aria-label={reason === 'Other' ? 'Public closure reason' : 'Private staff note'}
               value={customNote}
               onChange={(e) => setCustomNote(e.target.value)}
               className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-300 dark:border-white/10 bg-white dark:bg-[#070D18] text-sm text-neutral-900 dark:text-white placeholder:text-neutral-400"

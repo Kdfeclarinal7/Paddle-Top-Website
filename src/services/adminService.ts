@@ -9,6 +9,7 @@ import {
 } from '../types/admin';
 import { PaddleProduct, PaddleOrder, OrderStatus } from '../types/paddle';
 import { supabase } from '../lib/supabase';
+import { removePaddlePhoto, uploadPaddlePhoto, type PaddlePhoto } from './paddlePhotos';
 import { mapPaddle, type PaddleRow } from './paddleService';
 import { fetchVenueSettings } from './venueService';
 
@@ -463,23 +464,38 @@ export const adminService = {
     return (data as PaddleRow[]).map(mapPaddle);
   },
 
-  savePaddleProduct: (p: PaddleProduct, isNew: boolean) =>
-    rpc<PaddleRow>('admin_save_paddle_product', {
-      p_id: isNew ? null : p.id,
-      p_data: {
-        name: p.name, series: p.series, tagline: p.tagline, short_description: p.shortDescription,
-        description: p.description, price_php: p.pricePHP, visible: p.visible, featured: p.featured,
-        specifications: p.specifications, theme_color: p.themeColor, image_url: p.imageUrl ?? null,
-      },
-    }),
+  async savePaddleProduct(p: PaddleProduct, previous: PaddleProduct | null, photo: PaddlePhoto | null) {
+    const uploaded = photo ? await uploadPaddlePhoto(photo) : null;
+    const photoId = uploaded ?? (previous && previous.imageUrl === p.imageUrl ? previous.photoId : null);
+    let saved: PaddleRow;
+    try {
+      saved = await rpc<PaddleRow>('admin_save_paddle_product', {
+        p_id: previous?.id ?? null,
+        p_data: {
+          name: p.name, series: p.series, tagline: p.tagline, short_description: p.shortDescription,
+          description: p.description, price_php: p.pricePHP, visible: p.visible, featured: p.featured,
+          specifications: p.specifications, theme_color: p.themeColor, image_url: photoId ? null : p.imageUrl,
+          photo_id: photoId ?? null, previous_photo_id: previous?.photoId ?? null,
+        },
+      });
+    } catch (err) {
+      if (uploaded) await removePaddlePhoto(uploaded);
+      throw err;
+    }
+    if (previous?.photoId && previous.photoId !== saved.photo_id) await removePaddlePhoto(previous.photoId);
+    return saved;
+  },
 
   adjustPaddleStock: async (productId: string, delta: number) => {
     await releaseExpiredPaddleOrders();
     return rpc<number>('admin_adjust_paddle_stock', { p_id: productId, p_delta: delta });
   },
 
-  removePaddleProduct: (productId: string) =>
-    rpc<'deleted' | 'archived'>('admin_remove_paddle_product', { p_id: productId }),
+  async removePaddleProduct(p: PaddleProduct) {
+    const result = await rpc<'deleted' | 'archived'>('admin_remove_paddle_product', { p_id: p.id });
+    if (result === 'deleted' && p.photoId) await removePaddlePhoto(p.photoId);
+    return result;
+  },
 
   async getPaddleOrders(): Promise<PaddleOrder[]> {
     await releaseExpiredPaddleOrders();

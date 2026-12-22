@@ -1,6 +1,6 @@
 import type { CourtId } from './index';
 
-export type SlotStatus = 'available' | 'booked' | 'held' | 'past';
+export type SlotStatus = 'available' | 'booked' | 'held' | 'past' | 'closed';
 
 export interface TimeSlotDefinition {
   time: string; // "06:00", "07:00", etc.
@@ -19,6 +19,7 @@ export interface SlotAvailability {
   displayEndTime: string;
   displayHourRange: string;
   status: SlotStatus;
+  closureReason?: string;
   period: 'morning' | 'afternoon' | 'evening';
   minutesFromMidnight: number;
   pricePhp: number;

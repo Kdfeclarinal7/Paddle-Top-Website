@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import type { CourtId } from '../../types';
 import type { CourtSchedule } from '../../types/booking';
 import { parseTimeToMinutes } from '../../services/bookingService';
-import { Check, Clock, Lock, Plus, Info } from 'lucide-react';
+import { Check, Clock, Lock, Plus, Info, Ban } from 'lucide-react';
 
 interface MobileBookingFlowProps {
   schedules: CourtSchedule[];
@@ -122,6 +122,18 @@ export const MobileBookingFlow: React.FC<MobileBookingFlowProps> = ({
             slot.status === 'available' &&
             earliestMins !== null &&
             (slotMins === earliestMins - 60 || slotMins === latestMins! + 60);
+
+          if (slot.status === 'closed') {
+            return (
+              <div key={slot.time} className="flex items-center justify-between gap-2 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 p-3 text-rose-800 dark:text-rose-200">
+                <div className="min-w-0">
+                  <div className="text-xs font-mono font-semibold">{slot.displayHourRange}</div>
+                  <div className="text-xs [overflow-wrap:anywhere]"><strong>Closed</strong> · {slot.closureReason}</div>
+                </div>
+                <Ban aria-hidden="true" className="w-4 h-4 shrink-0" />
+              </div>
+            );
+          }
 
           if (slot.status === 'booked' || slot.status === 'past') {
             return (

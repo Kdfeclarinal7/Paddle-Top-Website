@@ -122,7 +122,7 @@ export function handleHourlySlotToggle(
 }
 
 
-type ServerSlot = { time: string; status: SlotStatus; price_php: number | string };
+type ServerSlot = { closure_reason?: string | null; time: string; status: SlotStatus; price_php: number | string };
 type ServerCourt = { court_id: CourtId; court_name: string; slots: ServerSlot[] };
 interface AvailabilityResponse {
   configured: boolean;
@@ -187,7 +187,8 @@ export async function fetchCourtAvailability(date: string): Promise<Availability
         endTime,
         displayEndTime,
         displayHourRange: displayTime + ' – ' + displayEndTime,
-        status: ['available','booked','held','past'].includes(slot.status) ? slot.status : 'booked',
+        status: ['available','booked','held','past','closed'].includes(slot.status) ? slot.status : 'booked',
+        closureReason: slot.status === 'closed' ? slot.closure_reason?.trim() || 'Temporary closure' : undefined,
         period: minutes < 720 ? 'morning' : minutes < 1020 ? 'afternoon' : 'evening',
         minutesFromMidnight: minutes,
         pricePhp,

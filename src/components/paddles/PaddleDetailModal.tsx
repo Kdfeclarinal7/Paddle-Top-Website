@@ -80,10 +80,13 @@ export const PaddleDetailModal: React.FC<PaddleDetailModalProps> = ({
             {/* Visual Column */}
             <div className="md:col-span-5 flex flex-col items-center justify-center bg-neutral-50 dark:bg-white/[0.02] p-6 rounded-2xl border border-neutral-100 dark:border-white/5">
               {product.imageUrl ? (
-            <img src={product.imageUrl} alt={product.name} loading="lazy" className="max-h-64 w-full object-contain" />
-          ) : (
-            <PaddleGraphic product={product} size="lg" className="w-full" />
-          )}
+                <a href={product.imageUrl} target="_blank" rel="noopener noreferrer"
+                  aria-label="Open full-size paddle photo" className="block w-full cursor-zoom-in">
+                  <img src={product.imageUrl} alt={product.name} className="max-h-96 w-full object-contain" />
+                </a>
+              ) : (
+                <PaddleGraphic product={product} size="lg" className="w-full" />
+              )}
               
               <div className="mt-4 flex items-center gap-1.5 text-xs text-neutral-500 dark:text-neutral-400">
                 <ShieldCheck className="w-4 h-4 text-[#84CC16]" />

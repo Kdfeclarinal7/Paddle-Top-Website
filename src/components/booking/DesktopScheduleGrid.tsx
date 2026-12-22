@@ -2,7 +2,7 @@ import React from 'react';
 import type { CourtId } from '../../types';
 import type { CourtSchedule } from '../../types/booking';
 import { parseTimeToMinutes } from '../../services/bookingService';
-import { Check, Clock, Lock, Plus, Info } from 'lucide-react';
+import { Check, Clock, Lock, Plus, Info, Ban } from 'lucide-react';
 
 interface DesktopScheduleGridProps {
   schedules: CourtSchedule[];
@@ -73,7 +73,7 @@ export const DesktopScheduleGrid: React.FC<DesktopScheduleGridProps> = ({
         </div>
 
         {/* Visual Legend (Color + Symbol + Text) */}
-        <div className="flex items-center gap-4 text-xs text-neutral-500 dark:text-neutral-400">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-500 dark:text-neutral-400">
           <div className="flex items-center gap-1.5">
             <span className="w-3 h-3 rounded-xs border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#0E172A]" />
             <span>Available</span>
@@ -89,6 +89,10 @@ export const DesktopScheduleGrid: React.FC<DesktopScheduleGridProps> = ({
           <div className="flex items-center gap-1.5">
             <span className="w-3 h-3 rounded-xs bg-neutral-200 dark:bg-white/10" />
             <span>Booked</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <Ban aria-hidden="true" className="w-3 h-3 text-rose-500" />
+            <span>Closed</span>
           </div>
         </div>
       </div>
@@ -167,6 +171,19 @@ export const DesktopScheduleGrid: React.FC<DesktopScheduleGridProps> = ({
                             slot.status === 'available' &&
                             earliestMins !== null &&
                             (slotMins === earliestMins - 60 || slotMins === latestMins! + 60);
+
+                          if (slot.status === 'closed') {
+                            return (
+                              <td key={court.courtId} className="p-2">
+                                <div className="rounded-lg border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 px-2.5 py-2 text-xs text-rose-800 dark:text-rose-200">
+                                  <span className="flex items-center gap-1 font-semibold">
+                                    <Ban aria-hidden="true" className="h-3 w-3" /> Closed
+                                  </span>
+                                  <span className="block mt-0.5 text-[11px] [overflow-wrap:anywhere]">{slot.closureReason}</span>
+                                </div>
+                              </td>
+                            );
+                          }
 
                           if (slot.status === 'booked' || slot.status === 'past') {
                             return (

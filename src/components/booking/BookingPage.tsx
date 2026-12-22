@@ -440,7 +440,9 @@ export const BookingPage: React.FC<BookingPageProps> = ({
 
   const isAllFullyBooked = useMemo(() => {
     if (schedules.length === 0) return false;
-    return schedules.every((court) => court.slots.every((s) => s.status !== 'available'));
+    // Keep the grid visible when even one closure needs an explanation.
+    return schedules.every((court) => court.slots.every((s) =>
+      s.status !== 'available' && s.status !== 'closed'));
   }, [schedules]);
 
   return (
