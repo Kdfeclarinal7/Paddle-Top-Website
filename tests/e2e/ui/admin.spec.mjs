@@ -73,7 +73,7 @@ test.describe('owner operations (desktop)', () => {
     await page.getByPlaceholder('e.g. PT Sample Paddle Apex').fill(model);
     await page.getByLabel('Price in PHP').fill('3500');
     await page.getByLabel('Stock quantity').fill('1');
-    await page.getByLabel('Visible in Public Shop').check();
+    await expect(page.getByLabel('Visible in Public Shop')).toBeChecked();
     const file = page.getByLabel('Upload paddle photo');
     const preview = page.getByAltText('Paddle photo preview');
     const dimensions = img => img.evaluate(el => [el.naturalWidth, el.naturalHeight]);
@@ -106,6 +106,15 @@ test.describe('owner operations (desktop)', () => {
     const full = shop.getByRole('link', { name: 'Open full-size paddle photo' });
     await expect(full).toHaveAttribute('href', /paddle-photos\/.+\/detail$/);
     await expect.poll(() => dimensions(full.locator('img'))).toEqual([2000, 1000]);
+    await row.getByRole('button', { name: 'Hide from shop' }).click();
+    await expect(row.getByText('Draft', { exact: true })).toBeVisible();
+    await shop.reload();
+    await expect(shop.getByText(/All Available/).first()).toBeVisible();
+    await expect(shop.getByAltText(model)).toHaveCount(0);
+    await row.getByRole('button', { name: 'Publish', exact: true }).click();
+    await expect(row.getByText('Published', { exact: true })).toBeVisible();
+    await shop.reload();
+    await expect(cardPhoto).toBeVisible();
     await shop.close();
 
     await row.getByRole('button', { name: 'Edit' }).click();

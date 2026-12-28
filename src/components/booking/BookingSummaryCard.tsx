@@ -1,17 +1,18 @@
 import React from 'react';
-import type { BookingDraft } from '../../types/booking';
+import type { BookingSummary } from '../../types/booking';
 import { Calendar, Clock, MapPin, ArrowRight } from 'lucide-react';
 import { formatDisplayDate } from '../../utils/dateUtils';
 
 interface BookingSummaryCardProps {
-  draft: BookingDraft | null;
+  draft: BookingSummary | null;
+  onRemoveCourt: (courtId: BookingSummary['lines'][number]['courtId']) => void;
   onContinue: () => void;
   isLoading?: boolean;
   holdDurationMinutes?: number | null;
 }
 
 export const BookingSummaryCard: React.FC<BookingSummaryCardProps> = ({
-  draft,
+  draft, onRemoveCourt,
   onContinue,
   isLoading = false,
   holdDurationMinutes = null,
@@ -25,7 +26,7 @@ export const BookingSummaryCard: React.FC<BookingSummaryCardProps> = ({
         <div className="p-6 border border-dashed border-neutral-200 dark:border-white/10 rounded-xl text-center space-y-2">
           <Clock className="w-6 h-6 text-neutral-400 mx-auto" />
           <p className="text-xs sm:text-sm text-neutral-500 dark:text-neutral-400">
-            Select a court, date, and one or more consecutive 1-hour slots to view your reservation summary.
+            Select a date and choose consecutive hours on each court to see your total.
           </p>
         </div>
         <div className="text-[11px] text-neutral-400 text-center">
@@ -35,7 +36,7 @@ export const BookingSummaryCard: React.FC<BookingSummaryCardProps> = ({
     );
   }
 
-  const hoursLabel = draft.selectedHours === 1 ? '1 HOUR' : `${draft.selectedHours} HOURS`;
+  const hoursLabel = draft.lines.length > 1 ? draft.selectedHours + ' COURT-HOURS' : draft.selectedHours === 1 ? '1 HOUR' : `${draft.selectedHours} HOURS`;
 
   return (
     <div className="bg-white dark:bg-[#0E172A] border border-neutral-200/80 dark:border-white/10 rounded-2xl p-6 shadow-sm space-y-5">
@@ -62,20 +63,26 @@ export const BookingSummaryCard: React.FC<BookingSummaryCardProps> = ({
               {formatDisplayDate(draft.date)}
             </div>
             <div className="text-xs text-neutral-500 dark:text-neutral-400">
-              Single continuous session
+              {draft.lines.length > 1 ? 'One payment for all selected courts' : 'Single continuous session'}
             </div>
           </div>
         </div>
 
         <div className="flex items-start gap-3 text-neutral-700 dark:text-neutral-300">
           <Clock className="w-4 h-4 text-neutral-400 mt-0.5 shrink-0" />
-          <div>
-            <div className="font-semibold text-neutral-900 dark:text-white font-mono">
-              {draft.displayTimeWindow}
-            </div>
-            <div className="text-xs text-neutral-500 dark:text-neutral-400">
-              {draft.selectedHours} {draft.selectedHours === 1 ? 'hour' : 'hours'} continuous playing time
-            </div>
+          <div className="flex-1 min-w-0 space-y-3">
+            {draft.lines.map(line => (
+              <div key={line.courtId}>
+                <div className="flex items-center justify-between gap-2">
+                  <strong>{line.courtName}</strong>
+                  <button type="button" aria-label={'Remove ' + line.courtName} className="text-xs underline"
+                    onClick={() => onRemoveCourt(line.courtId)}>Remove</button>
+                </div>
+                <div className="text-sm font-mono">{line.displayTimeWindow}</div>
+                <div className="text-xs text-neutral-500 dark:text-neutral-400">{line.priceBreakdown} · ₱{line.priceEstimatePhp.toLocaleString()}</div>
+              </div>
+            ))}
+
           </div>
         </div>
 
@@ -86,7 +93,7 @@ export const BookingSummaryCard: React.FC<BookingSummaryCardProps> = ({
               PADDLE TOP
             </div>
             <div className="text-xs text-neutral-500 dark:text-neutral-400">
-              Philippines · Dedicated Court
+              Philippines
             </div>
           </div>
         </div>
@@ -95,7 +102,7 @@ export const BookingSummaryCard: React.FC<BookingSummaryCardProps> = ({
       {/* Pricing Breakdown */}
       <div className="pt-3 border-t border-neutral-100 dark:border-white/5 space-y-2">
         <div className="flex items-center justify-between text-xs text-neutral-500 dark:text-neutral-400">
-          <span>{draft.priceBreakdown}</span>
+          <span>{draft.lines.length > 1 ? 'Combined court fees' : draft.priceBreakdown}</span>
           <span className="font-mono">₱{draft.priceEstimatePhp}</span>
         </div>
         <div className="flex items-baseline justify-between pt-1">

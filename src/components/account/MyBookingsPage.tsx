@@ -1,3 +1,4 @@
+import { CourtBreakdown } from '../booking/CourtBreakdown';
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, CalendarDays, Package, Repeat } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -37,7 +38,7 @@ const ReservationRow: React.FC<{ r: MyReservation; children?: React.ReactNode }>
       <div className="text-sm font-mono text-neutral-600 dark:text-neutral-300">
         {manila(r.starts_at, { hour: 'numeric', minute: '2-digit' })} – {manila(r.ends_at, { hour: 'numeric', minute: '2-digit' })}
         <span className="mx-2 text-neutral-300 dark:text-neutral-600">|</span>
-        <span className="text-neutral-500">Ref {r.reference_code}</span>
+        <span className="text-neutral-500">{r.booking_reference ? 'Group ref' : 'Ref'} {r.booking_reference ?? r.reference_code}</span>
       </div>
     </div>
     <div className="flex items-center gap-2">
@@ -190,7 +191,8 @@ export const MyBookingsPage: React.FC<{ onNavigateHome: () => void; onNavigateBo
                   {openPayments.map((m) => (
                     <li key={m.id} className="p-4 rounded-xl border border-neutral-200/80 dark:border-white/10 bg-white dark:bg-[#0E172A] text-sm space-y-1">
                       <div className="font-display font-bold">
-                        {m.hold?.court_name} · {m.hold && manila(m.hold.starts_at, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                        {m.hold?.court_items ? <CourtBreakdown items={m.hold.court_items} /> :
+                          <>{m.hold?.court_name} · {m.hold && manila(m.hold.starts_at, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</>}
                         <span className="ml-2 font-mono text-xs text-neutral-500">{m.payment_code}</span>
                       </div>
                       <div>{PAYMENT_LABEL[m.status] ?? m.status}{m.rejection_reason && `: ${m.rejection_reason}`}</div>

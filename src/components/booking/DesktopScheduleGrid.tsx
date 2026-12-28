@@ -1,13 +1,13 @@
 import React from 'react';
 import type { CourtId } from '../../types';
-import type { CourtSchedule } from '../../types/booking';
+import type { CourtSchedule, CourtSelections } from '../../types/booking';
 import { parseTimeToMinutes } from '../../services/bookingService';
 import { Check, Clock, Lock, Plus, Info, Ban } from 'lucide-react';
 
 interface DesktopScheduleGridProps {
   schedules: CourtSchedule[];
   selectedCourtId: CourtId;
-  selectedTimes: string[];
+  selections: CourtSelections;
   onSelectSlot: (courtId: CourtId, time: string) => void;
   onSelectCourtTab: (courtId: CourtId) => void;
   notice?: string | null;
@@ -16,7 +16,7 @@ interface DesktopScheduleGridProps {
 export const DesktopScheduleGrid: React.FC<DesktopScheduleGridProps> = ({
   schedules,
   selectedCourtId,
-  selectedTimes,
+  selections,
   onSelectSlot,
   onSelectCourtTab,
   notice,
@@ -28,6 +28,7 @@ export const DesktopScheduleGrid: React.FC<DesktopScheduleGridProps> = ({
   ];
 
   // Calculate adjacent minutes if there is an active selection
+  const selectedTimes = selections[selectedCourtId] ?? [];
   const sortedSelectedMinutes = [...selectedTimes]
     .map(parseTimeToMinutes)
     .sort((a, b) => a - b);
@@ -162,7 +163,7 @@ export const DesktopScheduleGrid: React.FC<DesktopScheduleGridProps> = ({
                           if (!slot) return <td key={court.courtId} />;
 
                           const isCourtActive = court.courtId === selectedCourtId;
-                          const isSelected = isCourtActive && selectedTimes.includes(slot.time);
+                          const isSelected = selections[court.courtId]?.includes(slot.time) ?? false;
 
                           // Check if this slot is immediately adjacent to current contiguous selection on this court
                           const isAdjacent =
@@ -221,6 +222,8 @@ export const DesktopScheduleGrid: React.FC<DesktopScheduleGridProps> = ({
                             >
                               <button
                                 type="button"
+                                aria-pressed={isSelected}
+                                data-court={court.courtId} data-time={slot.time}
                                 onClick={() => onSelectSlot(court.courtId, slot.time)}
                                 title={
                                   isSelected

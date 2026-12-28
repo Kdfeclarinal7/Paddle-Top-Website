@@ -3,6 +3,14 @@
 The Owner Desk is at **yoursite/admin**. It is not linked from the public site.
 Sign in with your approved Google account. Other accounts are refused.
 
+## Multi-court QR bookings
+
+Players can select up to four courts on one date. Each court can have different consecutive hours. The summary shows the individual prices and one combined total. All courts share a countdown and one QR payment code. PayMongo checkout remains single-court.
+
+In **Payments**, review the courts, hours and combined amount. Enter the amount actually received once. If any slot becomes unavailable before confirmation, the full payment goes to review. Partial payments need a top-up before any court is confirmed.
+
+**My Bookings** and the Owner Desk show each court under the same booking reference. Check-in, extensions, transfers and cancellations apply to the individual court. The ledger splits the payment by court for revenue reporting. Each allocation counts once.
+
 ## First-time setup (before opening online booking)
 
 Open **Settings** and fill in:
@@ -49,7 +57,7 @@ Under **Courts** you can disable a court long-term. For a few hours or days, use
 
 ## Paddles
 
-- **Add Paddle Model**: enter the name, price and stock. New paddles start hidden; tick *Visible in Public Shop* when ready. A paddle cannot be published without a price.
+- **Add Paddle Model**: enter the name, price and stock. New paddles with a price default to **Visible in Public Shop**. Uncheck it before saving to keep a draft. Existing drafts stay hidden until you choose **Publish**. Select **Hide from shop** at any time to unpublish a listing. A paddle cannot be published without a price.
 - **Product photo** — upload a JPG, PNG or WebP up to 20 MB, or paste an HTTPS image link. Preview the photo and save. Choose **Replace photo** to change the file or **Remove photo** to return to the illustration or enter a link. Use only photos you own or have permission to share. Uploaded photos have public URLs even when the product is hidden.
 - The shop uses a smaller thumbnail. Customers can open the larger image in the paddle details. Uploads keep their proportions up to 2,000 pixels on the longest side. Keep your original for future edits.
 - **Sell** records a counter sale and reduces stock. **+1 / −1** adjusts stock for deliveries or corrections.

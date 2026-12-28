@@ -112,6 +112,7 @@ export interface AdminTransaction {
   paymentMethod: string | null;
   paymentStatus: 'paid' | 'pending' | 'refunded' | 'failed';
   timestamp: string; // ISO date string
+  reservationId?: string;
   relatedReference?: string; // Court booking reference or Paddle Order code
 }
 

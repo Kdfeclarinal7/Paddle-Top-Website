@@ -203,9 +203,19 @@ export const AdminPaddlesView: React.FC<AdminPaddlesViewProps> = ({ onRefreshAll
                             <div className="font-bold text-neutral-900 dark:text-white">
                               {p.name}
                             </div>
-                            <div className="text-[11px] text-neutral-400">
-                              {p.visible ? (p.tagline || 'Published') : 'Draft · hidden from shop'}
+                            <div className="flex flex-wrap items-center gap-2 mt-1">
+                              <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${p.visible
+                                ? 'bg-emerald-100 text-emerald-900' : 'bg-neutral-200 text-neutral-700'}`}>
+                                {p.visible ? 'Published' : 'Draft'}
+                              </span>
+                              <button type="button" disabled={busy || (!p.visible && p.pricePHP == null)}
+                                className="text-xs font-medium underline disabled:no-underline disabled:text-neutral-400"
+                                onClick={() => run(() => adminService.setPaddleVisibility(p.id, !p.visible),
+                                  p.name + (p.visible ? ' hidden from shop.' : ' published in shop.'))}>
+                                {p.visible ? 'Hide from shop' : p.pricePHP == null ? 'Set price to publish' : 'Publish'}
+                              </button>
                             </div>
+                            {p.tagline && <div className="text-[11px] text-neutral-400">{p.tagline}</div>}
                           </div>
                         </div>
                       </td>

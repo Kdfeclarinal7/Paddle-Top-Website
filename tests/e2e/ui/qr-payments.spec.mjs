@@ -144,3 +144,52 @@ test('pasalo: the holder shares a code and another player takes the booking', as
   await page.reload();
   await expect(page.getByText(/Transferred to Test on/)).toBeVisible();
 });
+
+test('one QR receipt confirms different hours on two courts with one reference', async ({ page, browser }, testInfo) => {
+  test.setTimeout(120_000);
+  const mobile = isMobile(testInfo);
+  await signInAs(page, 'customer');
+  await openBookingDay(page);
+  await expect(page.getByText(/pay once by QR/)).toBeVisible();
+  const slot = (court, hour) => page.locator(`button[data-court="court-${court}"][data-time="${hour}:00"]:visible`);
+  const tab = id => page.getByRole('button', { name: new RegExp('^Court ' + id) }).first();
+  if (mobile) await tab(3).click();
+  await slot(3, 15).click();
+  await slot(3, 16).click();
+  if (mobile) await tab(4).click();
+  await slot(4, 17).click();
+  await page.getByRole('button', { name: 'Remove Court 4', exact: true }).click();
+  await slot(4, 17).click();
+  if (mobile) await tab(3).click();
+  await expect(slot(3, 15)).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Continue to Reserve' }).first().click();
+  const hold = page.getByRole('region', { name: 'Active court hold' });
+  await expect(hold.getByText('₱800.00')).toBeVisible();
+  await page.reload();
+  await expect(hold.getByTestId('court-breakdown')).toContainText('Court 3 · 3:00 PM – 5:00 PM');
+  await expect(hold.getByTestId('court-breakdown')).toContainText('Court 4 · 5:00 PM – 6:00 PM');
+  if (mobile) {
+    await page.getByRole('button', { name: 'Release Hold' }).click();
+    await expect(hold).toHaveCount(0);
+    return;
+  }
+  await page.getByRole('button', { name: 'Pay by QR (GCash / bank)' }).click();
+  await page.getByLabel(/I have read and agree to the booking policy/).check();
+  await page.getByRole('button', { name: 'Show QR code' }).click();
+  const code = (await page.getByTestId('payment-code').innerText()).trim();
+  await sendProof(page, 800);
+  await expect(page.getByText('Proof received.')).toBeVisible();
+  const desk = await (await browser.newContext({ viewport: { width: 1366, height: 900 } })).newPage();
+  await signInAs(desk, 'owner');
+  await desk.goto('/admin?tab=payments');
+  const card = desk.getByRole('listitem').filter({ hasText: code });
+  await expect(card.getByTestId('court-breakdown')).toContainText('Court 4');
+  await card.getByLabel('Amount that arrived in your account (₱)').fill('800');
+  await card.getByRole('button', { name: 'Confirm received' }).click();
+  await expect(card).toHaveCount(0);
+  await desk.context().close();
+  await expect(page.getByText('Booking confirmed')).toBeVisible({ timeout: 30_000 });
+  const ref = (await page.getByLabel('QR payment', { exact: true }).innerText()).match(/PT-[A-Z0-9-]+/)[0];
+  await page.goto('/account');
+  await expect(page.getByText('Group ref ' + ref, { exact: true })).toHaveCount(2);
+});
