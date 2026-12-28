@@ -1,3 +1,4 @@
+import { PaddleQrPayment } from '../paddles/PaddleQrPayment';
 import { CourtBreakdown } from '../booking/CourtBreakdown';
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, CalendarDays, Package, Repeat } from 'lucide-react';
@@ -90,6 +91,7 @@ export const MyBookingsPage: React.FC<{ onNavigateHome: () => void; onNavigateBo
 }) => {
   const { user, loading, signInWithGoogle } = useAuth();
   const [reservations, setReservations] = useState<MyReservation[] | null>(null);
+  const [openOrder, setOpenOrder] = useState<string | null>(null);
   const [orders, setOrders] = useState<MyPaddleOrder[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [transfers, setTransfers] = useState<MyTransfer[]>([]);
@@ -100,6 +102,7 @@ export const MyBookingsPage: React.FC<{ onNavigateHome: () => void; onNavigateBo
 
   useEffect(() => {
     if (!user) return;
+    setOpenOrder(null);
     setError(null);
     Promise.all([fetchMyReservations(user.id), fetchMyPaddleOrders(user.id), fetchMyTransfers(),
       fetchMyManualPayments().catch(() => [] as MyManualPayment[])])
@@ -239,20 +242,39 @@ export const MyBookingsPage: React.FC<{ onNavigateHome: () => void; onNavigateBo
               {orders?.length ? (
                 <ul className="space-y-3">
                   {orders.map((o) => (
-                    <li key={o.id} className="p-4 rounded-xl border border-neutral-200/80 dark:border-white/10 bg-white dark:bg-[#0E172A] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div>
-                        <div className="font-display font-bold">{o.paddle_products?.name ?? 'Paddle'} × {o.quantity}</div>
-                        <div className="text-sm font-mono text-neutral-500">Ref {o.reference_code} · Venue pickup · pay at counter</div>
-                        {o.expires_at && o.payment_status === 'pending' && ['pending', 'confirmed', 'ready_for_pickup'].includes(o.order_status) && (
-                          <div className="text-sm text-amber-700 dark:text-amber-400">
-                            Pick up and pay by {manila(o.expires_at, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                    <li key={o.id} className="p-4 rounded-xl border border-neutral-200/80 dark:border-white/10 bg-white dark:bg-[#0E172A] space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                          <div className="font-display font-bold">{o.paddle_products?.name ?? 'Paddle'} × {o.quantity}</div>
+                          <div className="text-sm font-mono text-neutral-500">
+                            Ref {o.reference_code} · Venue pickup · {o.qr_request_id
+                              ? (o.payment_status === 'paid' ? 'Paid by QR' : 'QR payment')
+                              : o.payment_status === 'paid' ? 'Paid at counter' : 'Pay at Pickup'}
                           </div>
-                        )}
+                          {o.expires_at && o.payment_status === 'pending' && ['pending', 'confirmed', 'ready_for_pickup'].includes(o.order_status) && (
+                            <div className="text-sm text-amber-700 dark:text-amber-400">
+                              {o.qr_request_id ? 'QR deadline' : 'Pick up and pay by'} {manila(o.expires_at, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-semibold font-mono">{peso(o.total_price_php)}</span>
+                          <Badge value={o.cancelled_reason === 'expired' ? 'expired' : o.order_status} />
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold font-mono">{peso(o.total_price_php)}</span>
-                        <Badge value={o.cancelled_reason === 'expired' ? 'expired' : o.order_status} />
-                      </div>
+                      {o.qr_request_id && (
+                        <button type="button" className="text-sm font-bold underline cursor-pointer" aria-expanded={openOrder === o.id}
+                          onClick={() => setOpenOrder(openOrder === o.id ? null : o.id)}>
+                          {openOrder === o.id ? 'Hide QR payment' : 'View QR payment'}
+                        </button>
+                      )}
+                      {openOrder === o.id && (
+                        <PaddleQrPayment orderId={o.id} userId={user.id} onDone={() => setOpenOrder(null)}
+                          onUpdate={(order) => setOrders((prev) => prev?.map((row) => row.id === order.id
+                            ? { ...row, payment_status: order.payment_status, order_status: order.order_status,
+                              expires_at: order.expires_at, cancelled_reason: order.expired ? 'expired' : row.cancelled_reason }
+                            : row) ?? null)} />
+                      )}
                     </li>
                   ))}
                 </ul>

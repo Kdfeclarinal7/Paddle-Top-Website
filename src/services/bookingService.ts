@@ -389,7 +389,11 @@ export interface PaymentOptions {
 
 export interface MyManualPayment {
   id: string;
-  hold_id: string;
+  hold_id: string | null;
+  paddle_order?: {
+    id: string; reference_code: string; product_name: string; quantity: number;
+    expires_at: string | null; expired: boolean; order_status: string; payment_status: string;
+  } | null;
   amount_php: number;
   payment_code: string;
   status: 'awaiting_payment' | 'expired' | 'submitted' | 'partially_paid' | 'confirmed' | 'rejected' | 'needs_reconciliation';
@@ -407,6 +411,8 @@ export interface MyManualPayment {
 }
 
 export const fetchPaymentOptions = () => call<PaymentOptions>('get_payment_options');
+export const myPaddlePayment = (orderId: string) =>
+  call<MyManualPayment | null>('my_paddle_payment', { p_order_id: orderId });
 export const fetchMyManualPayments = () => call<MyManualPayment[]>('list_my_manual_payments');
 export const beginManualPayment = (holdId: string, qrAccountId: string) =>
   call<MyManualPayment>('begin_manual_payment', { p_hold_id: holdId, p_qr_account_id: qrAccountId, p_policy_accepted: true });

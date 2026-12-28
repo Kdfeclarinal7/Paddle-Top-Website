@@ -1,7 +1,7 @@
 // Manual QR payments and time-of-day pricing against the LOCAL stack.
 // The QR image and proofs are a 1x1 test PNG, uploaded like the owner/customer would.
 import { test, expect, signInAs, isMobile } from './fixtures.mjs';
-import { owner, setupVenue } from '../local-stack.mjs';
+import { localStack, owner, setupVenue } from '../local-stack.mjs';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 const proof = () => ({ name: 'receipt.png', mimeType: 'image/png', buffer: PNG });
@@ -192,4 +192,65 @@ test('one QR receipt confirms different hours on two courts with one reference',
   const ref = (await page.getByLabel('QR payment', { exact: true }).innerText()).match(/PT-[A-Z0-9-]+/)[0];
   await page.goto('/account');
   await expect(page.getByText('Group ref ' + ref, { exact: true })).toHaveCount(2);
+});
+
+test('paddle QR: resume, send proof, verify once and collect without another charge', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const name = `QR Paddle ${Date.now()}`;
+  const { admin } = await localStack();
+  const { error } = await admin.from('paddle_products').insert({
+    slug: name.toLowerCase().replace(/\s+/g, '-'), name, price_php: 3000, stock_quantity: 2, visible: true,
+  });
+  if (error) throw error;
+
+  await signInAs(page, 'customer');
+  await page.goto('/paddles');
+  const card = page.locator('div').filter({ hasText: name }).filter({ has: page.getByRole('button', { name: /Buy Now/ }) }).last();
+  await card.getByRole('button', { name: /Buy Now/ }).click();
+  await page.getByPlaceholder('e.g. Maria Santos').fill('Test Buyer');
+  await page.getByPlaceholder('0917 123 4567').fill('0917 000 0000');
+  await page.getByRole('button', { name: /Review Order/ }).click();
+  await expect(page.getByRole('radio', { name: 'Pay at Pickup' })).toBeChecked();
+  await page.getByRole('radio', { name: /Pay by QR.*GCash \(test\)/ }).check();
+  await page.getByRole('button', { name: 'Reserve & show QR' }).click();
+  await expect(page.getByRole('img', { name: 'GCash (test) QR code' })).toBeVisible();
+  const code = (await page.getByTestId('payment-code').innerText()).trim();
+
+  await page.goto('/account');
+  await page.getByRole('button', { name: 'View QR payment' }).click();
+  await expect(page.getByTestId('payment-code')).toHaveText(code);
+  await page.getByLabel('Reference number').fill(`SHOP${Date.now()}`);
+  await page.getByLabel('Amount you sent (₱)').fill('3000');
+  await page.getByLabel(/Screenshot/).setInputFiles(proof());
+  await page.getByRole('button', { name: 'Send payment proof' }).click();
+  await expect(page.getByText('Proof received.')).toBeVisible();
+  await expect(page.getByTestId('payment-code')).toHaveCount(0);
+
+  const desk = await (await browser.newContext({ viewport: { width: 1366, height: 900 } })).newPage();
+  try {
+    await signInAs(desk, 'owner');
+    await desk.goto('/admin?tab=paddles');
+    await desk.getByRole('button', { name: /Customer Pickup Orders/ }).click();
+    const order = desk.getByRole('row').filter({ hasText: name });
+    await expect(order).toContainText(code);
+    await expect(order.getByText('Record Payment')).toHaveCount(0);
+    await desk.goto('/admin?tab=payments');
+    const review = desk.getByRole('listitem').filter({ hasText: code });
+    await expect(review).toContainText(name);
+    await review.getByLabel('Amount that arrived in your account (₱)').fill('3000');
+    await review.getByRole('button', { name: 'Confirm received' }).click();
+    await expect(review).toHaveCount(0);
+    await desk.goto('/admin?tab=paddles');
+    await desk.getByRole('button', { name: /Customer Pickup Orders/ }).click();
+    await order.getByRole('button', { name: 'Mark Ready' }).click();
+    await order.getByRole('button', { name: 'Mark Picked Up' }).click();
+    await expect(order).toContainText('Completed');
+  } finally {
+    await desk.context().close();
+  }
+  await page.reload();
+  await page.getByRole('button', { name: 'View QR payment' }).click();
+  await expect(page.getByText('Paddle payment confirmed')).toBeVisible();
+  const { data: product } = await admin.from('paddle_products').select('stock_quantity').eq('name', name).single();
+  expect(product.stock_quantity).toBe(1);
 });

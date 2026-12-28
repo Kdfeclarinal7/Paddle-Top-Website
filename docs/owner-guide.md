@@ -21,9 +21,9 @@ Open **Settings** and fill in:
 4. **Minimum Lead Time** — how many minutes before start online booking closes for a slot.
 5. **Checkout Hold Duration** — how long a slot is reserved while a customer pays (10 minutes is typical).
 6. **Public Venue Details** — name, phone, email, address. Anything left blank is simply not shown on the website.
-7. **Booking, Rain & Refund Policy** — shown on the public Policies page; QR customers must tick that they accept it (the exact text they accepted is stored with each payment). It should say plainly: customer cancellations, no-shows and late arrivals are not refunded; pasalo is allowed until the cutoff; if the venue cancels, the player is rebooked, or refunded if rebooking isn't possible; payments that don't produce a booking are returned; and whether rescheduling is allowed.
+7. **Booking, Rain & Refund Policy** — shown on the public Policies page; Court QR customers must tick that they accept it (the exact text they accepted is stored with each payment). It should say plainly: customer cancellations, no-shows and late arrivals are not refunded; pasalo is allowed until the cutoff; if the venue cancels, the player is rebooked, or refunded if rebooking isn't possible; payments that don't produce a booking are returned; and whether rescheduling is allowed.
    *Legal caution:* DTI treats "no return, no exchange"-style notices as not overriding consumer rights under the Consumer Act (RA 7394). A no-refund rule for the customer's own cancellations is a business policy; it does not cover cases where the venue fails to provide the court. Have the final wording checked by a lawyer before going live.
-8. **Paddle Pickup Window** — how many hours a customer has to pick up and pay for a paddle reserved online (1–336). Online paddle reservations stay closed until you set it.
+8. **Paddle Pickup Window** — how many hours a customer has to pick up and pay for a Pay at Pickup order (1–336). Online paddle reservations stay closed until you set it.
 9. **Pasalo Cutoff** — players can hand a paid booking to someone else (pasalo) until this many minutes before it starts (default 60).
 10. **Online Payment** — *QR code* (you check each payment), *PayMongo checkout*, or *Off*. QR mode needs a policy (item 7) and at least one account under **QR Payment Accounts**: upload the QR from your GCash or bank app, give it a label (e.g. "GCash", "BDO"), and replace the image any time. *Time to pay* and *Time to verify* (defaults 30 and 120 minutes) control how long the hours stay held.
 
@@ -44,9 +44,9 @@ Under **Courts** you can disable a court long-term. For a few hours or days, use
 - **Transactions** — every payment the system knows about. Only *paid* entries count as revenue. Pending entries can be marked paid when you collect.
 - **Payments** (badge = work waiting): QR payments customers have sent proof for. For each one, open your GCash/bank app, find the transfer by its reference (and the `PT-XXXX` code in the message), click **View screenshot** if needed, and **type the amount that actually arrived** — it is never pre-filled.
   - Less than the price → the customer is asked to send the rest; their next proof appears here again.
-  - The price or more → the booking is confirmed; the ledger records only the price and the extra is listed as *to return*.
+  - The price or more → the active booking or order is confirmed. the ledger records only the price and the extra is listed as *to return*.
   - The hours were taken meanwhile → no booking; the whole amount is listed as *to return*.
-  - **Reject** (reason required, shown to the customer) frees the hours; anything already received is listed as *to return*.
+  - **Reject** (reason required, shown to the customer) releases reserved hours or stock. Anything already received is listed as *to return*.
   - After sending money back, type how in **Mark returned**. Money is never kept as credit.
   - **Find by payment code** looks up any QR payment, finished or not.
 - **Online payments needing review** (top of Transactions, PayMongo mode only): someone paid by PayMongo but the booking could not be confirmed automatically. Contact them, rebook or refund them from your PayMongo dashboard, then type what you did and press **Mark Resolved**.
@@ -61,8 +61,12 @@ Under **Courts** you can disable a court long-term. For a few hours or days, use
 - **Product photo** — upload a JPG, PNG or WebP up to 20 MB, or paste an HTTPS image link. Preview the photo and save. Choose **Replace photo** to change the file or **Remove photo** to return to the illustration or enter a link. Use only photos you own or have permission to share. Uploaded photos have public URLs even when the product is hidden.
 - The shop uses a smaller thumbnail. Customers can open the larger image in the paddle details. Uploads keep their proportions up to 2,000 pixels on the longest side. Keep your original for future edits.
 - **Sell** records a counter sale and reduces stock. **+1 / −1** adjusts stock for deliveries or corrections.
-- **Customer Pickup Orders**: customers reserve online and pay when they pick up. Confirm → Mark Ready → Record Payment → Mark Picked Up. Cancelling returns the stock.
-- Each unpaid order shows its *Pick up by* deadline. After it passes, the order is marked **Expired** and the paddle goes back on sale automatically. If the customer turns up later, use **Sell** for a counter sale instead.
+- **Pay at Pickup** is the default. In **Customer Pickup Orders**, customers pay at the counter. Confirm → Mark Ready → Record Payment → Mark Picked Up. Cancelling returns the stock.
+- Each unpaid counter pickup shows its *Pick up by* deadline. After it passes, the order is marked **Expired** and the paddle goes back on sale automatically. If the customer turns up later, use **Sell** for a counter sale instead.
+- **Pay by QR** uses your enabled QR payment accounts when Online Payment is set to QR. The customer has the configured time to pay and submit proof. They can reopen the payment under **My Bookings → Paddle orders → View QR payment**.
+- A timely receipt holds stock for review. In **Payments**, look for **Paddle pickup**, check the amount in your actual bank or GCash account, and confirm only money received. A screenshot alone does not confirm payment. Use the payment code shown under **Customer Pickup Orders** to find a particular request.
+- Full payment confirms the order and records one paddle sale. In **Paddles & Orders**, select **Mark Ready → Mark Picked Up**. Do not collect again. Paid orders no longer expire.
+- Rejection or expiry releases stock. For a late transfer, verify the proof and return the money manually. Use **Mark returned** after sending it back. For an expired partial payment, reject with a reason to queue the received amount for return.
 - The five sample paddles that came with the system are hidden drafts — edit them into real products or remove them.
 
 ## Access

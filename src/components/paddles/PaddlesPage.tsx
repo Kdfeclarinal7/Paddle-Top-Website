@@ -132,7 +132,7 @@ export const PaddlesPage: React.FC<PaddlesPageProps> = ({
               </h1>
 
               <p className="mt-4 text-base sm:text-lg text-neutral-300 leading-relaxed max-w-2xl">
-                Explore the paddles available at PADDLE TOP. Reserve online and pick up at the venue, paying at the counter.
+                Explore the paddles available at PADDLE TOP. Reserve online for venue pickup.
               </p>
 
               {/* Venue Pickup Highlights (Zero-Pill, Unboxed) */}
@@ -147,7 +147,7 @@ export const PaddlesPage: React.FC<PaddlesPageProps> = ({
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-[#84CC16] shrink-0" />
-                  <span>Pay at the counter on pickup</span>
+                  <span>Choose payment at checkout</span>
                 </div>
               </div>
             </div>

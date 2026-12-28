@@ -309,9 +309,9 @@ export const AdminPaddlesView: React.FC<AdminPaddlesViewProps> = ({ onRefreshAll
       )}
 
       {/* Tab 2: Pickup Orders */}
-      {activeTab === 'orders' && orders.length > 0 && (
+      {activeTab === 'orders' && orders.some((o) => !o.isQr && o.paymentStatus === 'Pending') && (
         <div className="flex items-center justify-end gap-2 text-xs text-neutral-500 dark:text-neutral-400">
-          <label htmlFor="order-pay-method">Record payments as</label>
+          <label htmlFor="order-pay-method">Record counter payments as</label>
           <select
             id="order-pay-method"
             value={orderPayMethod}
@@ -364,7 +364,7 @@ export const AdminPaddlesView: React.FC<AdminPaddlesViewProps> = ({ onRefreshAll
                     </td>
                     <td className="py-3.5 px-4">
                       <div className="font-medium text-neutral-800 dark:text-neutral-200">
-                        {o.paymentStatus === 'Paid' ? paymentMethodLabel(o.paymentMethod) : 'Pay at pickup'}
+                        {o.paymentStatus === 'Paid' ? paymentMethodLabel(o.paymentMethod) : o.isQr ? `QR · ${o.paymentCode ?? 'Payments'}` : 'Pay at pickup'}
                       </div>
                       <div className="text-[11px] text-neutral-400">
                         {o.paymentStatus}
@@ -376,13 +376,14 @@ export const AdminPaddlesView: React.FC<AdminPaddlesViewProps> = ({ onRefreshAll
                         : getOrderStatusBadge(o.orderStatus)}
                       {o.expiresAt && o.paymentStatus === 'Pending' && o.orderStatus !== 'Cancelled' && o.orderStatus !== 'Completed' && (
                         <div className="text-[11px] text-neutral-400 mt-1">
-                          Pick up by {new Date(o.expiresAt).toLocaleString('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                          {o.isQr ? 'QR deadline' : 'Pick up by'} {new Date(o.expiresAt).toLocaleString('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
                         </div>
                       )}
                     </td>
                     <td className="py-3.5 px-4 text-right">
                       <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                        {o.orderStatus === 'Pending' && (
+                        {o.isQr && o.orderStatus === 'Pending' && <span className="text-xs font-semibold">Review in Payments</span>}
+                        {!o.isQr && o.orderStatus === 'Pending' && (
                           <button
                             type="button"
                             disabled={busy}
@@ -392,7 +393,7 @@ export const AdminPaddlesView: React.FC<AdminPaddlesViewProps> = ({ onRefreshAll
                             Confirm
                           </button>
                         )}
-                        {o.paymentStatus === 'Pending' && o.orderStatus !== 'Cancelled' && o.orderStatus !== 'Completed' && (
+                        {!o.isQr && o.paymentStatus === 'Pending' && o.orderStatus !== 'Cancelled' && o.orderStatus !== 'Completed' && (
                           <button
                             type="button"
                             disabled={busy}
@@ -424,7 +425,7 @@ export const AdminPaddlesView: React.FC<AdminPaddlesViewProps> = ({ onRefreshAll
                         {o.orderStatus === 'Completed' && (
                           <span className="text-[11px] text-neutral-400 italic">Fulfilled</span>
                         )}
-                        {o.orderStatus !== 'Completed' && o.orderStatus !== 'Cancelled' && (
+                        {!o.isQr && o.orderStatus !== 'Completed' && o.orderStatus !== 'Cancelled' && (
                           <button
                             type="button"
                             disabled={busy}

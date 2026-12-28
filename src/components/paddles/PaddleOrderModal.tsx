@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import { PaddleQrPayment } from './PaddleQrPayment';
+import { fetchPaymentOptions, type PaymentOptions, type MyManualPayment } from '../../services/bookingService';
+import React, { useEffect, useState } from 'react';
 import { X, Check, ArrowRight, MapPin, Banknote, Copy, CheckCheck } from 'lucide-react';
 import { PaddleProduct } from '../../types/paddle';
-import { createPaddleOrder, type PaddleOrderResult } from '../../services/paddleService';
+import { createPaddleOrder, createQrPaddleOrder, type PaddleOrderResult } from '../../services/paddleService';
 import { useAuth } from '../../context/AuthContext';
 import { useVenueSettings } from '../../services/venueService';
 
@@ -24,7 +26,15 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
   const venue = useVenueSettings();
   const holdHours = venue?.paddle_order_hold_hours ?? null;
   const reservationsClosed = venue !== null && holdHours === null; // server enforces this too
-  const [step, setStep] = useState<'DETAILS' | 'PAYMENT' | 'CONFIRMATION'>('DETAILS');
+  const [options, setOptions] = useState<PaymentOptions | null>(null);
+  const [optionsFailed, setOptionsFailed] = useState(false);
+  const [accountId, setAccountId] = useState('');
+  const [qrPayment, setQrPayment] = useState<MyManualPayment | null>(null);
+  const [requestId] = useState(() => crypto.randomUUID());
+  useEffect(() => {
+    void fetchPaymentOptions().then(setOptions).catch(() => setOptionsFailed(true));
+  }, []);
+  const [step, setStep] = useState<'QR' | 'DETAILS' | 'PAYMENT' | 'CONFIRMATION'>('DETAILS');
   const [copiedCode, setCopiedCode] = useState(false);
 
   const [fullName, setFullName] = useState<string>(
@@ -62,10 +72,18 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
     setSubmitting(true);
     setSubmitError(null);
     try {
-      const order = await createPaddleOrder({
+      const details = {
         productId: product.id, quantity, name: fullName.trim(),
         phone: mobile.trim(), note: notes.trim() || undefined,
-      });
+      };
+      if (accountId) {
+        const payment = await createQrPaddleOrder({ ...details, accountId, requestId });
+        setQrPayment(payment);
+        setStep('QR');
+        onOrderCompleted();
+        return;
+      }
+      const order = await createPaddleOrder(details);
       setCompletedOrder(order);
       onOrderCompleted();
       setStep('CONFIRMATION');
@@ -91,7 +109,7 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto bg-neutral-950/80 backdrop-blur-xs animate-in fade-in"
     >
       <div
-        className="relative w-full max-w-xl bg-white dark:bg-[#0C1424] border border-neutral-200 dark:border-white/10 rounded-3xl shadow-2xl overflow-hidden my-8"
+        className={`relative w-full ${step === 'QR' ? 'max-w-3xl' : 'max-w-xl'} bg-white dark:bg-[#0C1424] border border-neutral-200 dark:border-white/10 rounded-3xl shadow-2xl overflow-hidden my-8`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Header */}
@@ -101,6 +119,7 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
               {step === 'CONFIRMATION' ? 'Order Summary' : 'Venue Pickup Order'}
             </span>
             <h3 className="text-base font-bold text-neutral-900 dark:text-white">
+              {step === 'QR' && 'Paddle QR payment'}
               {step === 'DETAILS' && 'Step 1 of 2: Customer Contact'}
               {step === 'PAYMENT' && 'Step 2 of 2: Review & Reserve'}
               {step === 'CONFIRMATION' && 'Order Reference & Status'}
@@ -111,7 +130,7 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close"
+              disabled={submitting} aria-label="Close"
               className="p-1.5 text-neutral-400 hover:text-neutral-700 dark:hover:text-white rounded-lg hover:bg-neutral-100 dark:hover:bg-white/10 transition-colors"
             >
               <X className="w-5 h-5" />
@@ -120,7 +139,10 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
         </div>
 
         {/* Modal Content */}
-        <div className="p-6 sm:p-8 max-h-[80vh] overflow-y-auto">
+        <div key={step} className="p-4 sm:p-6 max-h-[75dvh] overflow-y-auto">
+          {step === 'QR' && qrPayment?.paddle_order && user && (
+            <PaddleQrPayment orderId={qrPayment.paddle_order.id} initial={qrPayment} userId={user.id} onDone={onClose} />
+          )}
           {/* STEP 1: CUSTOMER CONTACT DETAILS */}
           {step === 'DETAILS' && !user && (
             <div className="space-y-5 text-center py-4">
@@ -240,7 +262,7 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
             </form>
           )}
 
-          {/* STEP 2: REVIEW & RESERVE (pay at venue pickup) */}
+          {/* STEP 2: REVIEW & RESERVE */}
           {step === 'PAYMENT' && (
             <div className="space-y-6">
               <div className="space-y-2 p-4 rounded-2xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-100 dark:border-white/5 text-xs">
@@ -261,21 +283,33 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
                   <span className="font-semibold text-[#3F6212] dark:text-[#A3E635]">Venue pickup</span>
                 </div>
                 <div className="pt-2 border-t border-neutral-200 dark:border-white/10 flex justify-between items-baseline text-sm">
-                  <span className="font-bold text-neutral-900 dark:text-white">Total due at pickup</span>
+                  <span className="font-bold text-neutral-900 dark:text-white">{accountId ? 'Total by QR' : 'Total due at pickup'}</span>
                   <span className="text-lg font-black text-neutral-900 dark:text-white">₱{totalPrice.toLocaleString()}</span>
                 </div>
               </div>
 
-              <div className="flex items-start gap-3 p-4 rounded-2xl border border-[#84CC16] bg-[#84CC16]/5 dark:bg-[#84CC16]/10">
-                <Banknote className="w-5 h-5 text-[#84CC16] shrink-0 mt-0.5" />
-                <div>
-                  <span className="text-sm font-bold text-neutral-900 dark:text-white">Pay at the venue counter</span>
-                  <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
-                    Your paddle is set aside for you. Pay when you collect it at the front desk. No payment is taken online.
-                    {holdHours !== null && ` Pick up and pay within ${holdHours} ${holdHours === 1 ? 'hour' : 'hours'}, or the reservation is released.`}
-                  </p>
-                </div>
-              </div>
+              <fieldset disabled={submitting} className="space-y-2 text-sm">
+                <legend className="font-bold mb-2">Payment method</legend>
+                <label className="flex items-center gap-3 p-3 rounded-xl border border-neutral-200 dark:border-white/15 has-checked:border-lime-500 cursor-pointer">
+                  <input type="radio" name="paddle-method" checked={!accountId} onChange={() => setAccountId('')} />
+                  <Banknote className="w-5 h-5" /> Pay at Pickup
+                </label>
+                {!options && <p role="status" className="text-xs">
+                  {optionsFailed ? 'QR options could not load. You can still pay at pickup.' : 'Checking QR options…'}
+                </p>}
+                {options?.payment_mode === 'manual_qr' && totalPrice > 0 && totalPrice <= 1000000 &&
+                  options.qr_accounts.map((a) => (
+                    <label key={a.id} className="flex items-center gap-3 p-3 rounded-xl border border-neutral-200 dark:border-white/15 has-checked:border-lime-500 cursor-pointer">
+                      <input type="radio" name="paddle-method" checked={accountId === a.id} onChange={() => setAccountId(a.id)} />
+                      Pay by QR · {a.label}
+                    </label>
+                  ))}
+                <p className="pt-1 text-xs text-neutral-600 dark:text-neutral-300">
+                  {accountId
+                    ? `Venue pickup. Send proof before the payment deadline. Payment requires venue verification. You have ${options?.manual_payment_window_minutes} minutes to pay and submit your receipt.`
+                    : holdHours !== null && `Pick up and pay within ${holdHours} ${holdHours === 1 ? 'hour' : 'hours'}, or the reservation is released.`}
+                </p>
+              </fieldset>
 
               {submitError && (
                 <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">{submitError}</p>
@@ -296,7 +330,7 @@ export const PaddleOrderModal: React.FC<PaddleOrderModalProps> = ({
                   disabled={submitting}
                   className="px-6 py-2.5 text-xs font-bold text-[#0A1120] bg-[#84CC16] hover:bg-[#A3E635] rounded-xl transition-all shadow-md flex items-center gap-1.5 cursor-pointer active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  <span>{submitting ? 'Reserving…' : 'Reserve for Pickup'}</span>
+                  <span>{submitting ? 'Reserving…' : accountId ? 'Reserve & show QR' : 'Reserve for Pickup'}</span>
                   <Check className="w-4 h-4" />
                 </button>
               </div>

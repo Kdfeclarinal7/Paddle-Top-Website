@@ -505,7 +505,7 @@ export const adminService = {
   async getPaddleOrders(): Promise<PaddleOrder[]> {
     await releaseExpiredPaddleOrders();
     const { data, error } = await db().from('paddle_orders')
-      .select('*, paddle_products(name, series), financial_transactions(payment_method, payment_status)')
+      .select('*, paddle_products(name, series), manual_payments(payment_code), financial_transactions(payment_method, payment_status)')
       .order('created_at', { ascending: false }).limit(500);
     if (error) throw new Error(error.message);
     type Row = {
@@ -513,12 +513,16 @@ export const adminService = {
       unit_price_php: number | string; total_price_php: number | string; customer_name: string;
       customer_phone: string | null; customer_email: string | null; customer_note: string | null;
       order_status: string; payment_status: string; pickup_note: string | null; created_at: string;
+      qr_request_id: string | null;
+      manual_payments: { payment_code: string } | null;
       expires_at: string | null; cancelled_reason: PaddleOrder['cancelledReason'];
       paddle_products: { name: string; series: string | null } | null;
       financial_transactions: { payment_method: string | null; payment_status: string }[] | null;
     };
     return (data as unknown as Row[]).map((o) => ({
       id: o.id,
+      isQr: !!o.qr_request_id,
+      paymentCode: o.manual_payments?.payment_code,
       orderCode: o.reference_code,
       productId: o.product_id,
       productName: o.paddle_products?.name ?? 'Paddle',
@@ -623,11 +627,16 @@ export interface AdminManualPayment {
   payer_reference: string | null; submitted_at: string | null; reconciliation_reason: string | null;
   review_note: string | null; created_at: string;
   payment_qr_accounts: { label: string } | null;
+  paddle_orders: {
+    reference_code: string; quantity: number; order_status: string; expires_at: string | null;
+    paddle_products: { name: string } | null;
+  } | null;
   booking_holds: { court_items: HeldCourt[] | null; starts_at: string; ends_at: string; courts: { name: string } | null } | null;
   manual_payment_receipts: { id: string; payer_reference: string; reported_amount_php: number; received_amount_php: number | null; proof_path: string; created_at: string }[];
 }
 const MP_SELECT = 'id, payment_code, status, amount_php, received_total_php, excess_php, excess_status, customer_name, customer_email, '
   + 'payer_reference, submitted_at, reconciliation_reason, review_note, created_at, payment_qr_accounts(label), '
+  + 'paddle_orders(reference_code,quantity,order_status,expires_at,paddle_products(name)), '
   + 'booking_holds(court_items, starts_at, ends_at, courts(name)), manual_payment_receipts(id, payer_reference, reported_amount_php, received_amount_php, proof_path, created_at)';
 
 // ---------------------------------------------------------------- analytics
