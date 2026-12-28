@@ -1,3 +1,4 @@
+import type { HeldCourt } from './bookingService';
 // Owner Desk data access. Reads go through RLS (owner-only policies); every
 // mutation is a SECURITY DEFINER RPC that re-checks owner membership and
 // validates on the server. Nothing here is authoritative on its own.
@@ -84,7 +85,7 @@ interface TxRow {
   reservation_id: string | null; paddle_order_id: string | null;
 }
 interface ReservationRow {
-  id: string; reference_code: string; court_id: CourtId; customer_name: string;
+  id: string; reference_code: string; booking_reference: string | null; court_id: CourtId; customer_name: string;
   customer_phone: string | null; customer_email: string | null; starts_at: string; ends_at: string;
   origin: 'online' | 'walk_in'; status: ReservationStatus; payment_status: AdminReservation['paymentStatus'];
   total_price_php: number | string; notes: string | null; created_at: string;
@@ -102,7 +103,7 @@ function mapReservation(r: ReservationRow): AdminReservation {
   const transfer = r.reservation_transfers?.find((t) => t.status === 'accepted');
   return {
     id: r.id,
-    referenceCode: r.reference_code,
+    referenceCode: r.booking_reference ?? r.reference_code,
     courtId: r.court_id,
     courtName: r.courts?.name ?? r.court_id,
     date: manilaDate(r.starts_at),
@@ -410,12 +411,12 @@ export const adminService = {
   async getTransactions(fromDate: string, toDate: string = getTodayDateString()): Promise<AdminTransaction[]> {
     const to = new Date(Date.parse(manilaInstant(toDate, '00:00')) + 86400000).toISOString();
     const { data, error } = await db().from('financial_transactions')
-      .select('*, court_reservations(reference_code, customer_name, customer_phone, starts_at, ends_at, courts(name)), paddle_orders(reference_code, customer_name, customer_phone, quantity, paddle_products(name))')
+      .select('*, court_reservations(reference_code, booking_reference, customer_name, customer_phone, starts_at, ends_at, courts(name)), paddle_orders(reference_code, customer_name, customer_phone, quantity, paddle_products(name))')
       .gte('created_at', manilaInstant(fromDate, '00:00')).lt('created_at', to)
       .order('created_at', { ascending: false }).limit(5000);
     if (error) throw new Error(error.message);
     type Row = TxRow & {
-      court_reservations: { reference_code: string; customer_name: string; customer_phone: string | null; starts_at: string; ends_at: string; courts: { name: string } | null } | null;
+      court_reservations: { reference_code: string; booking_reference: string | null; customer_name: string; customer_phone: string | null; starts_at: string; ends_at: string; courts: { name: string } | null } | null;
       paddle_orders: { reference_code: string; customer_name: string; customer_phone: string | null; quantity: number; paddle_products: { name: string } | null } | null;
     };
     return (data as unknown as Row[]).map((t) => {
@@ -435,7 +436,8 @@ export const adminService = {
         paymentMethod: t.payment_method,
         paymentStatus: t.payment_status,
         timestamp: t.created_at,
-        relatedReference: r?.reference_code ?? o?.reference_code,
+        reservationId: t.reservation_id ?? undefined,
+        relatedReference: r?.booking_reference ?? r?.reference_code ?? o?.reference_code,
       };
     });
   },
@@ -490,6 +492,9 @@ export const adminService = {
     await releaseExpiredPaddleOrders();
     return rpc<number>('admin_adjust_paddle_stock', { p_id: productId, p_delta: delta });
   },
+
+  setPaddleVisibility: (id: string, visible: boolean) =>
+    rpc<void>('admin_set_paddle_visibility', { p_id: id, p_visible: visible }),
 
   async removePaddleProduct(p: PaddleProduct) {
     const result = await rpc<'deleted' | 'archived'>('admin_remove_paddle_product', { p_id: p.id });
@@ -618,12 +623,12 @@ export interface AdminManualPayment {
   payer_reference: string | null; submitted_at: string | null; reconciliation_reason: string | null;
   review_note: string | null; created_at: string;
   payment_qr_accounts: { label: string } | null;
-  booking_holds: { starts_at: string; ends_at: string; courts: { name: string } | null } | null;
+  booking_holds: { court_items: HeldCourt[] | null; starts_at: string; ends_at: string; courts: { name: string } | null } | null;
   manual_payment_receipts: { id: string; payer_reference: string; reported_amount_php: number; received_amount_php: number | null; proof_path: string; created_at: string }[];
 }
 const MP_SELECT = 'id, payment_code, status, amount_php, received_total_php, excess_php, excess_status, customer_name, customer_email, '
   + 'payer_reference, submitted_at, reconciliation_reason, review_note, created_at, payment_qr_accounts(label), '
-  + 'booking_holds(starts_at, ends_at, courts(name)), manual_payment_receipts(id, payer_reference, reported_amount_php, received_amount_php, proof_path, created_at)';
+  + 'booking_holds(court_items, starts_at, ends_at, courts(name)), manual_payment_receipts(id, payer_reference, reported_amount_php, received_amount_php, proof_path, created_at)';
 
 // ---------------------------------------------------------------- analytics
 
@@ -655,7 +660,7 @@ export async function getAnalytics(range: AnalyticsRange) {
       totalCapacityHours: capacityPerCourt,
       percentage: capacityPerCourt ? Math.min(100, Math.round((hoursPlayed / capacityPerCourt) * 100)) : 0,
       revenuePHP: sum(paid.filter((t) => courtTypes.includes(t.type)
-        && reservations.some((r) => r.referenceCode === t.relatedReference && r.courtId === courtId))),
+        && reservations.some((r) => r.id === t.reservationId && r.courtId === courtId))),
     };
   });
 

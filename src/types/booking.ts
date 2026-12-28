@@ -31,6 +31,18 @@ export interface CourtSchedule {
   slots: SlotAvailability[];
 }
 
+export type CourtSelections = Partial<Record<CourtId, string[]>>;
+
+export interface BookingSummary {
+  lines: BookingDraft[];
+  date: string;
+  courtName: string;
+  displayTimeWindow: string;
+  selectedHours: number;
+  priceEstimatePhp: number;
+  priceBreakdown: string;
+}
+
 export interface BookingDraft {
   courtId: CourtId;
   courtName: string;

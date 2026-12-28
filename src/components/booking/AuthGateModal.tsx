@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import type { BookingDraft } from '../../types/booking';
+import type { BookingSummary } from '../../types/booking';
 import { useAuth } from '../../context/AuthContext';
 import { X, Lock } from 'lucide-react';
 
 interface AuthGateModalProps {
-  draft?: BookingDraft;
+  draft?: BookingSummary;
   mode?: 'booking' | 'owner';
   embedded?: boolean;
   onClose?: () => void;
@@ -53,7 +53,7 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
             {mode === 'owner'
               ? 'Use your normal PADDLE TOP account. Only approved owners can open the desk.'
               : draft
-                ? <>Sign in to continue with <strong className="text-neutral-900 dark:text-white">{draft.courtName}</strong> for <span className="font-mono font-semibold">{draft.displayTimeWindow}</span>. Your selection will be saved through sign-in.</>
+                ? <>Sign in to continue with <strong className="text-neutral-900 dark:text-white">{draft.courtName}</strong> · <span className="font-mono font-semibold">{draft.displayTimeWindow}</span>. Your selection will be saved through sign-in.</>
                 : 'Sign in to continue with your booking.'}
           </p>
         </div>

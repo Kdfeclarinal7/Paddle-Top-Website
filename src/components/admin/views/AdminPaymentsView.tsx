@@ -1,3 +1,4 @@
+import { CourtBreakdown } from '../../booking/CourtBreakdown';
 import React, { useEffect, useState } from 'react';
 import { QrCode, Search } from 'lucide-react';
 import {
@@ -48,7 +49,7 @@ const PaymentCard: React.FC<{ p: AdminManualPayment; onDone: () => void }> = ({ 
         <div>
           <div className="font-mono font-bold text-lg">{p.payment_code}</div>
           <div className="text-sm font-semibold">{p.customer_name}{p.customer_email && <span className="font-normal text-neutral-500"> · {p.customer_email}</span>}</div>
-          {hold && (
+          {hold?.court_items ? <CourtBreakdown items={hold.court_items} /> : hold && (
             <div className="text-xs text-neutral-500">
               {hold.courts?.name} · {manilaDate(hold.starts_at)} {formatTimeDisplay(manilaTime(hold.starts_at))} – {formatTimeDisplay(manilaTime(hold.ends_at).replace(/^00:/, '24:'))}
             </div>

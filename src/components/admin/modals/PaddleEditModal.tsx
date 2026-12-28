@@ -27,7 +27,9 @@ export const PaddleEditModal: React.FC<PaddleEditModalProps> = ({
   const [stockQuantity, setStockQuantity] = useState<number>(paddle?.stockQuantity ?? 0);
   const [imageUrl, setImageUrl] = useState<string>(paddle?.imageUrl || '');
   const [featured, setFeatured] = useState<boolean>(paddle?.featured ?? false);
-  const [visible, setVisible] = useState<boolean>(paddle?.visible ?? false);
+  // Only new, priced products default to published. An explicit draft stays hidden.
+  const [visibilityChoice, setVisibilityChoice] = useState<boolean | undefined>(paddle?.visible);
+  const visible = visibilityChoice ?? (price.trim() !== '' && Number(price) >= 0);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -216,11 +218,14 @@ export const PaddleEditModal: React.FC<PaddleEditModalProps> = ({
                 <input
                   type="checkbox"
                   checked={visible}
-                  onChange={(e) => setVisible(e.target.checked)}
+                  onChange={(e) => setVisibilityChoice(e.target.checked)}
                   className="rounded text-[#84CC16] focus:ring-[#84CC16]"
                 />
-                <span>Visible in Public Shop</span>
+                <span className="font-semibold">Visible in Public Shop</span>
               </label>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                {visible ? 'Customers will see this paddle when you save.' : 'Draft only. Customers cannot see it.'}
+              </p>
             </div>
           </div>
 

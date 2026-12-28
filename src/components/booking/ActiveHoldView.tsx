@@ -1,3 +1,4 @@
+import { CourtBreakdown } from './CourtBreakdown';
 import React, { useEffect, useRef, useState } from 'react';
 import { Clock, CreditCard, ShieldCheck, XCircle } from 'lucide-react';
 import type { LiveBookingHold, PaymentMode } from '../../services/bookingService';
@@ -69,7 +70,7 @@ export const ActiveHoldView: React.FC<ActiveHoldViewProps> = ({
               Temporary Hold Active
             </div>
             <h2 className="font-display font-bold text-xl text-neutral-900 dark:text-white">
-              {hold.court_name}
+              {hold.court_items ? 'Multi-court booking' : hold.court_name}
             </h2>
           </div>
         </div>
@@ -88,6 +89,14 @@ export const ActiveHoldView: React.FC<ActiveHoldViewProps> = ({
         <div className="h-full bg-[#84CC16] transition-all duration-1000" style={{ width: progress + '%' }} />
       </div>
 
+      {hold.court_items ? (
+        <div className="space-y-2 rounded-xl bg-neutral-50 dark:bg-white/[0.02] p-4">
+          <CourtBreakdown items={hold.court_items} />
+          <div className="flex justify-between border-t dark:border-white/10 pt-2 font-bold">
+            <span>Combined total</span><span>₱{hold.total_price_php.toLocaleString('en-PH', { minimumFractionDigits: 2 })}</span>
+          </div>
+        </div>
+      ) : (
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 rounded-xl bg-neutral-50 dark:bg-white/[0.02] border border-neutral-200/60 dark:border-white/5 text-sm">
         <div><span className="block text-xs text-neutral-400">Court</span><strong>{hold.court_name}</strong></div>
         <div><span className="block text-xs text-neutral-400">Date</span><strong>{date}</strong></div>
@@ -96,6 +105,7 @@ export const ActiveHoldView: React.FC<ActiveHoldViewProps> = ({
         <div><span className="block text-xs text-neutral-400">Total (PHP)</span>
           <strong>₱{hold.total_price_php.toLocaleString('en-PH', { minimumFractionDigits: 2 })}</strong></div>
       </div>
+      )}
 
       <p className="text-xs text-neutral-500 dark:text-neutral-400">
         {paymentMode === 'off'

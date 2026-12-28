@@ -138,7 +138,16 @@ export interface AvailabilityResult {
   schedules: CourtSchedule[];
 }
 
+export interface HeldCourt {
+  court_id: CourtId;
+  court_name: string;
+  starts_at: string;
+  ends_at: string;
+  total_price_php: number;
+}
+
 export interface LiveBookingHold {
+  court_items?: HeldCourt[] | null;
   id: string;
   court_id: CourtId;
   court_name: string;
@@ -215,13 +224,13 @@ export function summarizePrice(prices: number[]): { total: number; breakdown: st
   };
 }
 
-export async function createBookingHold(draft: Pick<BookingDraft, 'courtId' | 'date' | 'startTime' | 'endTime'>): Promise<LiveBookingHold> {
+export async function createBookingHold(date: string, lines: Pick<BookingDraft, 'courtId' | 'startTime' | 'endTime'>[]): Promise<LiveBookingHold> {
   if (!supabase) throw new Error('Online booking is not configured yet.');
-  const { data, error } = await supabase.rpc('create_booking_hold', {
-    p_court_id: draft.courtId,
-    p_date: draft.date,
-    p_start_time: draft.startTime,
-    p_end_time: draft.endTime,
+  const { data, error } = await supabase.rpc('create_booking_group', {
+    p_date: date,
+    p_items: lines.map(line => ({
+      court_id: line.courtId, start_time: line.startTime, end_time: line.endTime,
+    })),
   });
   if (error) throw new Error(error.message);
   if (!data || data.status !== 'active') throw new Error('Hold was not created.');
@@ -296,6 +305,7 @@ export async function getHoldCheckout(holdId: string): Promise<{ id: string; sta
 // ---------------------------------------------------------------- customer history
 
 export interface MyReservation {
+  booking_reference: string | null;
   id: string;
   reference_code: string;
   starts_at: string;
@@ -310,7 +320,7 @@ export interface MyReservation {
 export async function fetchMyReservations(userId: string): Promise<MyReservation[]> {
   if (!supabase) return [];
   const { data, error } = await supabase.from('court_reservations')
-    .select('id, reference_code, starts_at, ends_at, status, payment_status, total_price_php, courts(name)')
+    .select('id, reference_code, booking_reference, starts_at, ends_at, status, payment_status, total_price_php, courts(name)')
     .eq('customer_user_id', userId)
     .order('starts_at', { ascending: false }).limit(100);
   if (error) throw new Error(error.message);
@@ -393,7 +403,7 @@ export interface MyManualPayment {
   created_at: string;
   reservation_reference: string | null;
   receipts: { payer_reference: string; reported_amount_php: number; created_at: string }[];
-  hold: { court_name: string; starts_at: string; ends_at: string } | null;
+  hold: HeldCourt & { court_items?: HeldCourt[] | null } | null;
 }
 
 export const fetchPaymentOptions = () => call<PaymentOptions>('get_payment_options');

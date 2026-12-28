@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import type { CourtId } from '../../types';
-import type { BookingDraft, CourtSchedule } from '../../types/booking';
+import type { BookingDraft, BookingSummary, CourtSelections, CourtSchedule } from '../../types/booking';
 import {
   fetchCourtAvailability,
   summarizePrice,
@@ -34,7 +34,7 @@ import { AuthGateModal } from './AuthGateModal';
 import { ActiveHoldView } from './ActiveHoldView';
 import { useAuth } from '../../context/AuthContext';
 import {
-  clearPendingBooking, readPendingBooking, savePendingBooking,
+  clearPendingBooking, readPendingBooking, savePendingBooking, type PendingBookingSelection,
 } from '../../utils/pendingBooking';
 import { BookingLoadingSkeleton } from './BookingLoadingSkeleton';
 import { BookingErrorState, BookingEmptyState } from './BookingErrorState';
@@ -65,8 +65,10 @@ export const BookingPage: React.FC<BookingPageProps> = ({
   const { date: selectedDate, dates, nextDate } = getBookingCalendar(
     today, requestedDate, venue?.max_booking_days_ahead ?? null,
   );
-  const [selectedCourtId, setSelectedCourtId] = useState<CourtId>(persistedSelection?.courtId ?? initialCourtId);
-  const [selectedTimes, setSelectedTimes] = useState<string[]>(persistedSelection?.selectedTimes ?? []);
+  const [selectedCourtId, setSelectedCourtId] = useState<CourtId>(
+    (Object.keys(persistedSelection?.selections ?? {})[0] as CourtId) ?? initialCourtId,
+  );
+  const [selections, setSelections] = useState<CourtSelections>(persistedSelection?.selections ?? {});
   const [selectionNotice, setSelectionNotice] = useState<string | null>(null);
   const [bookingNotice, setBookingNotice] = useState<string | null>(null);
   const [activeHold, setActiveHold] = useState<LiveBookingHold | null>(null);
@@ -92,7 +94,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({
 
   const selectDate = useCallback((date: string) => {
     setRequestedDate(date);
-    setSelectedTimes([]);
+    setSelections({});
     setSelectionNotice(null);
   }, []);
 
@@ -108,7 +110,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({
       return;
     }
     setSelectedCourtId(initialCourtId);
-    setSelectedTimes([]);
+    setSelections({});
     setSelectionNotice(null);
   }, [initialCourtId]);
 
@@ -138,99 +140,84 @@ export const BookingPage: React.FC<BookingPageProps> = ({
     void loadAvailability();
   }, [loadAvailability]);
 
-  // Validate current selection whenever schedules reload
+  // A stale draft must never silently turn into a smaller booking.
   useEffect(() => {
-    if (selectedTimes.length > 0 && schedules.length > 0) {
-      const courtSchedule = schedules.find((s) => s.courtId === selectedCourtId);
-      if (!courtSchedule) return;
-
-      const stillAvailableTimes = selectedTimes.filter((time) => {
-        const slot = courtSchedule.slots.find((s) => s.time === time);
-        return slot && slot.status === 'available';
-      });
-
-      if (stillAvailableTimes.length !== selectedTimes.length) {
-        setSelectedTimes(stillAvailableTimes);
-      }
+    if (isLoading || !schedules.length) return;
+    if (Object.entries(selections).some(([id, times]) => {
+      const court = schedules.find(c => c.courtId === id);
+      return times.some(t => !court?.slots.some(s => s.time === t && s.status === 'available'));
+    })) {
+      setSelections({});
+      setBookingNotice('Availability changed. Please select your courts and hours again.');
     }
-  }, [schedules, selectedCourtId, selectedTimes]);
+  }, [schedules, selections, isLoading]);
 
-  // Build current draft selection from selected consecutive times
-  const currentDraft: BookingDraft | null = useMemo(() => {
-    if (selectedTimes.length === 0 || !configured) return null;
-    const courtSchedule = schedules.find((s) => s.courtId === selectedCourtId);
-    if (!courtSchedule) return null;
-    const courtName = courtSchedule.courtName;
-    const { startTime, endTime, displayTimeWindow, totalHours } = computeConsecutiveWindow(selectedTimes);
-    const prices = selectedTimes.map((t) => courtSchedule.slots.find((s) => s.time === t)?.pricePhp);
-    if (prices.some((p) => p === undefined)) return null;
-    const { total, breakdown } = summarizePrice(prices as number[]);
-
+  const currentDraft: BookingSummary | null = useMemo(() => {
+    if (!configured || isLoading) return null;
+    const lines: BookingDraft[] = [];
+    const rates: number[] = [];
+    for (const { courtId, courtName, slots } of schedules) {
+      const selectedTimes = selections[courtId];
+      if (!selectedTimes?.length) continue;
+      const prices = selectedTimes.map(t => slots.find(s => s.time === t && s.status === 'available')?.pricePhp);
+      if (prices.includes(undefined)) return null;
+      rates.push(...prices as number[]);
+      const { startTime, endTime, displayTimeWindow, totalHours } = computeConsecutiveWindow(selectedTimes);
+      const { total, breakdown } = summarizePrice(prices as number[]);
+      lines.push({ courtId, courtName, date: selectedDate, startTime, endTime, displayTimeWindow,
+        selectedHours: totalHours, selectedTimes, priceEstimatePhp: total, priceBreakdown: breakdown });
+    }
+    if (!lines.length || lines.length !== Object.keys(selections).length) return null;
+    const { total, breakdown } = summarizePrice(rates);
     return {
-      courtId: selectedCourtId,
-      courtName,
-      date: selectedDate,
-      startTime,
-      endTime,
-      displayTimeWindow,
-      selectedHours: totalHours,
-      selectedTimes,
-      priceEstimatePhp: total,
-      priceBreakdown: breakdown,
+      lines, date: selectedDate, selectedHours: rates.length,
+      courtName: lines.length === 1 ? lines[0].courtName : lines.length + ' courts',
+      displayTimeWindow: lines.length === 1 ? lines[0].displayTimeWindow
+        : lines.map(l => l.courtName + ' · ' + l.displayTimeWindow).join(' / '),
+      priceEstimatePhp: total, priceBreakdown: breakdown,
     };
-  }, [selectedCourtId, selectedDate, selectedTimes, schedules, configured]);
+  }, [selectedDate, selections, schedules, configured, isLoading]);
 
-  // Slot Selection Handler supporting consecutive hours, endpoint shrinking, and different court switching
+  const removeCourt = (courtId: CourtId) => {
+    const next = { ...selections };
+    delete next[courtId];
+    setSelections(next);
+    setSelectionNotice(null);
+  };
+
   const handleSelectSlot = (courtId: CourtId, time: string) => {
-    // 1. If user clicks a different court: replace selection with this new court
-    if (courtId !== selectedCourtId) {
-      setSelectedCourtId(courtId);
-      setSelectedTimes([time]);
-      setSelectionNotice(null);
-      return;
-    }
-
-    // 2. Same court: apply consecutive toggle logic
-    const courtSchedule = schedules.find((s) => s.courtId === courtId);
-    const availableTimes = courtSchedule
-      ? courtSchedule.slots.filter((s) => s.status === 'available').map((s) => s.time)
-      : [];
-
-    const { nextTimes, notice } = handleHourlySlotToggle(selectedTimes, time, availableTimes);
-    setSelectedTimes(nextTimes);
-    setSelectionNotice(notice || null);
+    if (isHoldBusy) return;
+    setSelectedCourtId(courtId);
+    const available = schedules.find(c => c.courtId === courtId)?.slots
+      .filter(s => s.status === 'available').map(s => s.time) ?? [];
+    const { nextTimes, notice } = handleHourlySlotToggle(selections[courtId] ?? [], time, available);
+    if (nextTimes.length) setSelections({ ...(qrMode ? selections : {}), [courtId]: nextTimes });
+    else removeCourt(courtId);
+    setSelectionNotice(notice ?? null);
   };
 
   const handleSelectCourtTab = (courtId: CourtId) => {
     setSelectedCourtId(courtId);
-    setSelectedTimes([]);
     setSelectionNotice(null);
   };
 
-  const requestHold = useCallback(async (selection: {
-    courtId: CourtId; date: string; selectedTimes: string[];
-  }) => {
+  const requestHold = useCallback(async (selection: PendingBookingSelection) => {
     if (holdRequestInFlight.current) return;
     holdRequestInFlight.current = true;
     setIsHoldBusy(true);
     setBookingNotice(null);
     try {
-      const sortedTimes = [...selection.selectedTimes].sort(
-        (a, b) => parseTimeToMinutes(a) - parseTimeToMinutes(b)
-      );
-      if (!sortedTimes.length || sortedTimes.some((time, i) => (
-        !/^([01]\d|2[0-3]):00$/.test(time)
-        || (i > 0 && parseTimeToMinutes(time) !== parseTimeToMinutes(sortedTimes[i - 1]) + 60)
-      ))) throw new Error('Select consecutive whole hours first.');
-      const window = computeConsecutiveWindow(sortedTimes);
-      const hold = await createBookingHold({
-        courtId: selection.courtId,
-        date: selection.date,
-        startTime: window.startTime,
-        endTime: window.endTime,
+      const lines = Object.entries(selection.selections).map(([courtId, times]) => {
+        const sorted = [...times].sort();
+        if (!sorted.length || sorted.some((time, i) => i > 0 &&
+          parseTimeToMinutes(time) !== parseTimeToMinutes(sorted[i - 1]) + 60)) {
+          throw new Error('Choose consecutive hours on each court.');
+        }
+        return { courtId: courtId as CourtId, ...computeConsecutiveWindow(sorted) };
       });
+      const hold = await createBookingHold(selection.date, lines);
       setActiveHold(hold);
-      setSelectedTimes([]);
+      setSelections({});
       setShowAuthGate(false);
       await loadAvailability();
     } catch (err) {
@@ -382,19 +369,12 @@ export const BookingPage: React.FC<BookingPageProps> = ({
 
   const handleContinue = () => {
     if (!currentDraft || authLoading || isHoldBusy || activeHold) return;
+    const selection = { date: currentDraft.date, selections };
     if (user) {
-      void requestHold({
-        courtId: currentDraft.courtId,
-        date: currentDraft.date,
-        selectedTimes: currentDraft.selectedTimes,
-      });
+      void requestHold(selection);
       return;
     }
-    savePendingBooking({
-      courtId: currentDraft.courtId,
-      date: currentDraft.date,
-      selectedTimes: currentDraft.selectedTimes,
-    });
+    savePendingBooking(selection);
     setShowAuthGate(true);
   };
 
@@ -446,7 +426,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({
   }, [schedules]);
 
   return (
-    <div className="min-h-screen bg-neutral-50 dark:bg-[#070D18] text-neutral-900 dark:text-neutral-100 pb-28 sm:pb-24 pt-24 sm:pt-28">
+    <div className="min-h-screen bg-neutral-50 dark:bg-[#070D18] text-neutral-900 dark:text-neutral-100 pb-64 lg:pb-24 pt-24 sm:pt-28">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
         {/* Navigation Breadcrumb / Top Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-neutral-200/80 dark:border-white/10">
@@ -533,7 +513,8 @@ export const BookingPage: React.FC<BookingPageProps> = ({
                 Reserve Your Court
               </h1>
               <p className="text-sm sm:text-base text-neutral-600 dark:text-neutral-300 max-w-2xl">
-                See available hourly slots across the courts. Select a date, tap an open hour, and add consecutive hours to request a temporary hold.
+                {qrMode ? 'Choose hours on one or more courts for the same day. Keep hours consecutive on each court and pay once by QR.'
+                  : 'Select a date, tap an open hour, and add consecutive hours to request a temporary hold.'}
               </p>
             </div>
 
@@ -585,7 +566,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({
                         <DesktopScheduleGrid
                           schedules={schedules}
                           selectedCourtId={selectedCourtId}
-                          selectedTimes={selectedTimes}
+                          selections={selections}
                           onSelectSlot={handleSelectSlot}
                           onSelectCourtTab={handleSelectCourtTab}
                           notice={selectionNotice}
@@ -597,7 +578,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({
                         <MobileBookingFlow
                           schedules={schedules}
                           selectedCourtId={selectedCourtId}
-                          selectedTimes={selectedTimes}
+                          selections={selections}
                           onSelectSlot={handleSelectSlot}
                           onSelectCourt={handleSelectCourtTab}
                           notice={selectionNotice}
@@ -609,6 +590,7 @@ export const BookingPage: React.FC<BookingPageProps> = ({
                     <div className="hidden lg:block lg:col-span-4 sticky top-28">
                       <BookingSummaryCard
                         draft={currentDraft}
+                        onRemoveCourt={removeCourt}
                         onContinue={handleContinue}
                         isLoading={isLoading || isHoldBusy || Boolean(activeHold)}
                         holdDurationMinutes={holdDurationMinutes}
@@ -622,26 +604,25 @@ export const BookingPage: React.FC<BookingPageProps> = ({
             {/* Mobile Bottom Sticky Bar (Visible when slots are selected on mobile) */}
             {currentDraft && !activeHold && (
               <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#0E172A]/95 backdrop-blur-md border-t border-neutral-200 dark:border-white/10 p-4 shadow-xl">
-                <div className="flex items-center justify-between gap-4">
-                  <div>
-                    <div className="text-xs font-mono font-bold text-[#3F6212] dark:text-[#A3E635] flex items-center gap-1.5">
-                      <span>{currentDraft.courtName}</span>
-                      <span>·</span>
-                      <span>{currentDraft.selectedHours} {currentDraft.selectedHours === 1 ? 'hour' : 'hours'}</span>
+                <div className="max-h-[24dvh] overflow-y-auto mb-2 space-y-1">
+                  {currentDraft.lines.map(line => (
+                    <div key={line.courtId} className="flex items-center justify-between gap-2 text-xs text-neutral-900 dark:text-white">
+                      <span><strong>{line.courtName}</strong> · {line.displayTimeWindow}</span>
+                      <button type="button" aria-label={'Remove ' + line.courtName} className="underline p-1"
+                        onClick={() => removeCourt(line.courtId)}>Remove</button>
                     </div>
-                    <div className="text-sm font-bold text-neutral-900 dark:text-white font-mono">
-                      {currentDraft.displayTimeWindow}
-                    </div>
-                    <div className="text-xs text-neutral-400">
-                      ₱{currentDraft.priceEstimatePhp.toLocaleString()} ({currentDraft.priceBreakdown})
-                    </div>
+                  ))}
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0 text-neutral-900 dark:text-white">
+                    <div className="text-xs">{currentDraft.courtName} · {currentDraft.selectedHours}h</div>
+                    <strong>₱{currentDraft.priceEstimatePhp.toLocaleString()}</strong>
                   </div>
-
                   <button
                     type="button"
                     onClick={handleContinue}
                     disabled={isHoldBusy || authLoading}
-                    className="py-3 px-5 rounded-xl bg-[#84CC16] hover:bg-[#A3E635] text-[#0A1120] font-bold text-sm shadow-md transition-all active:scale-[0.98] cursor-pointer whitespace-nowrap"
+                    className="py-3 px-3 text-sm rounded-xl bg-[#84CC16] hover:bg-[#A3E635] text-[#0A1120] font-bold text-sm shadow-md transition-all active:scale-[0.98] cursor-pointer whitespace-nowrap"
                   >
                     Continue to Reserve
                   </button>

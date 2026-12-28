@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import type { CourtId } from '../../types';
-import type { CourtSchedule } from '../../types/booking';
+import type { CourtSchedule, CourtSelections } from '../../types/booking';
 import { parseTimeToMinutes } from '../../services/bookingService';
 import { Check, Clock, Lock, Plus, Info, Ban } from 'lucide-react';
 
 interface MobileBookingFlowProps {
   schedules: CourtSchedule[];
   selectedCourtId: CourtId;
-  selectedTimes: string[];
+  selections: CourtSelections;
   onSelectSlot: (courtId: CourtId, time: string) => void;
   onSelectCourt: (courtId: CourtId) => void;
   notice?: string | null;
@@ -16,7 +16,7 @@ interface MobileBookingFlowProps {
 export const MobileBookingFlow: React.FC<MobileBookingFlowProps> = ({
   schedules,
   selectedCourtId,
-  selectedTimes,
+  selections,
   onSelectSlot,
   onSelectCourt,
   notice,
@@ -31,6 +31,7 @@ export const MobileBookingFlow: React.FC<MobileBookingFlowProps> = ({
   }) || [];
 
   // Determine contiguous endpoints
+  const selectedTimes = selections[selectedCourtId] ?? [];
   const sortedSelectedMinutes = [...selectedTimes]
     .map(parseTimeToMinutes)
     .sort((a, b) => a - b);
@@ -66,7 +67,10 @@ export const MobileBookingFlow: React.FC<MobileBookingFlowProps> = ({
                     : 'border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0E172A] text-neutral-700 dark:text-neutral-300'
                 }`}
               >
-                <div className="text-sm font-display">{court.courtName}</div>
+                <div className="text-sm font-display">
+                  {court.courtName}
+                  {selections[court.courtId]?.length && <span className="ml-1 text-xs font-mono">· {selections[court.courtId]?.length}h</span>}
+                </div>
                 {isSelected && (
                   <span className="w-5 h-5 rounded-full bg-[#84CC16] text-[#0A1120] flex items-center justify-center text-xs">
                     <Check className="w-3.5 h-3.5 stroke-[2.5]" />
@@ -169,6 +173,8 @@ export const MobileBookingFlow: React.FC<MobileBookingFlowProps> = ({
             <button
               key={slot.time}
               type="button"
+              aria-pressed={isSelected}
+              data-court={selectedCourtId} data-time={slot.time}
               onClick={() => onSelectSlot(selectedCourtId, slot.time)}
               className={`min-h-[54px] p-3 rounded-xl border text-left transition-all flex items-center justify-between cursor-pointer ${
                 isSelected

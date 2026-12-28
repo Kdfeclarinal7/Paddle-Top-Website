@@ -1,12 +1,11 @@
-import type { CourtId } from '../types';
+import type { CourtSelections } from '../types/booking';
 
 export interface PendingBookingSelection {
-  courtId: CourtId;
   date: string;
-  selectedTimes: string[];
+  selections: CourtSelections;
 }
 
-const KEY = 'paddle-top-pending-selection-v1';
+const KEY = 'paddle-top-pending-selection-v2';
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 export function savePendingBooking(selection: PendingBookingSelection): void {
@@ -25,21 +24,16 @@ export function readPendingBooking(): PendingBookingSelection | null {
     if (!value || typeof value.savedAt !== 'number'
       || value.savedAt > Date.now()
       || Date.now() - value.savedAt > MAX_AGE_MS
-      || !['court-1', 'court-2', 'court-3', 'court-4'].includes(value.courtId)
-      || typeof value.date !== 'string'
-      || !/^\d{4}-\d{2}-\d{2}$/.test(value.date)
-      || !Array.isArray(value.selectedTimes)
-      || value.selectedTimes.length > 17
-      || !value.selectedTimes.every((time: unknown) =>
-        typeof time === 'string' && /^([01]\d|2[0-3]):00$/.test(time))) {
+      || typeof value.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value.date)
+      || !value.selections || typeof value.selections !== 'object'
+      || !Object.keys(value.selections).length
+      || !Object.entries(value.selections).every(([court, times]) =>
+        /^court-[1-4]$/.test(court) && Array.isArray(times) && times.length > 0 && times.length <= 24
+        && times.every(time => typeof time === 'string' && /^([01]\d|2[0-3]):00$/.test(time)))) {
       sessionStorage.removeItem(KEY);
       return null;
     }
-    return {
-      courtId: value.courtId,
-      date: value.date,
-      selectedTimes: value.selectedTimes,
-    };
+    return { date: value.date, selections: value.selections };
   } catch {
     return null;
   }

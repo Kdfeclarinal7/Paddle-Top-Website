@@ -1,3 +1,4 @@
+import { CourtBreakdown } from './CourtBreakdown';
 import React, { useState } from 'react';
 import { CircleCheckBig, QrCode, TriangleAlert, Upload } from 'lucide-react';
 import {
@@ -94,7 +95,7 @@ export const ManualPaymentPanel: React.FC<Props> = ({
   }
 
   const due = Math.max(0, payment.amount_php - payment.received_total_php);
-  const when = payment.hold
+  const when = payment.hold?.court_items ? <CourtBreakdown items={payment.hold.court_items} /> : payment.hold
     ? `${payment.hold.court_name} · ${manila(payment.hold.starts_at, { weekday: 'short', month: 'short', day: 'numeric' })}, ${manila(payment.hold.starts_at, { hour: 'numeric', minute: '2-digit' })} – ${manila(payment.hold.ends_at, { hour: 'numeric', minute: '2-digit' })}`
     : '';
 
@@ -103,7 +104,7 @@ export const ManualPaymentPanel: React.FC<Props> = ({
     <h2 className="font-display font-bold text-xl flex items-center gap-2 text-emerald-700 dark:text-emerald-400">
       <CircleCheckBig className="w-5 h-5" /> Booking confirmed
     </h2>
-    <p className="text-sm">{when}. Reference <strong className="font-mono">{payment.reservation_reference}</strong>.</p>
+    <p className="text-sm">{when} Reference <strong className="font-mono">{payment.reservation_reference}</strong>.</p>
     {payment.excess_status === 'to_return' && (
       <Contact venue={venue}>You paid {peso(payment.excess_php)} more than the price. The venue will send it back to you.</Contact>
     )}
@@ -120,7 +121,7 @@ export const ManualPaymentPanel: React.FC<Props> = ({
     <p className="text-sm">{when}</p>
     {payment.status === 'rejected'
       ? <p className="text-sm">Reason: {payment.rejection_reason}</p>
-      : <p className="text-sm">Your payment arrived after the hours were taken, so no booking was made.</p>}
+      : <p className="text-sm">One or more selected hours became unavailable. No courts were booked.</p>}
     {payment.excess_status === 'to_return' && (
       <Contact venue={venue}>The venue will return the {peso(payment.excess_php)} it received.</Contact>
     )}
