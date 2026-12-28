@@ -49,6 +49,8 @@ export interface PaddleOrderCustomer {
 }
 
 export interface PaddleOrder {
+  isQr: boolean;
+  paymentCode?: string;
   id: string;
   orderCode: string; // PT-PDL-XXXXX
   productId: string;

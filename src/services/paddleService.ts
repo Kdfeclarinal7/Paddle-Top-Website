@@ -1,3 +1,4 @@
+import type { MyManualPayment } from './bookingService';
 import { supabase } from '../lib/supabase';
 import { photoUrl } from './paddlePhotos';
 import type { PaddleProduct, StockStatus } from '../types/paddle';
@@ -101,7 +102,22 @@ export async function createPaddleOrder(input: {
   return data as PaddleOrderResult;
 }
 
+export async function createQrPaddleOrder(input: {
+  productId: string; quantity: number; name: string; phone: string; note?: string;
+  accountId: string; requestId: string;
+}): Promise<MyManualPayment> {
+  if (!supabase) throw new Error('Ordering is not configured yet.');
+  const { data, error } = await supabase.rpc('create_qr_paddle_order', {
+    p_product_id: input.productId, p_quantity: input.quantity,
+    p_customer_name: input.name, p_customer_phone: input.phone, p_customer_note: input.note ?? null,
+    p_qr_account_id: input.accountId, p_request_id: input.requestId,
+  });
+  if (error) throw new Error(error.message);
+  return data as MyManualPayment;
+}
+
 export interface MyPaddleOrder {
+  qr_request_id: string | null;
   id: string;
   reference_code: string;
   quantity: number;
@@ -119,7 +135,7 @@ export async function fetchMyPaddleOrders(userId: string): Promise<MyPaddleOrder
   if (!supabase) return [];
   await supabase.rpc('release_expired_paddle_orders'); // so lapsed orders show as expired
   const { data, error } = await supabase.from('paddle_orders')
-    .select('id, reference_code, quantity, total_price_php, order_status, payment_status, created_at, expires_at, cancelled_reason, paddle_products(name)')
+    .select('id, qr_request_id, reference_code, quantity, total_price_php, order_status, payment_status, created_at, expires_at, cancelled_reason, paddle_products(name)')
     .eq('customer_user_id', userId)
     .order('created_at', { ascending: false }).limit(50);
   if (error) throw new Error(error.message);

@@ -180,7 +180,7 @@ export const PaddleDetailModal: React.FC<PaddleDetailModalProps> = ({
                 <div>
                   <strong className="font-bold text-neutral-900 dark:text-white">Venue Pickup</strong>
                   <p className="mt-0.5 text-neutral-500 dark:text-neutral-400">
-                    Reserve online and pay at the venue counter when you collect your paddle.
+                    Choose your payment method at checkout and collect your paddle at the venue.
                   </p>
                 </div>
               </div>
