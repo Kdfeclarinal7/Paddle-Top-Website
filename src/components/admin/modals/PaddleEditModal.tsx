@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { preparePaddlePhoto, type PaddlePhoto } from '../../../services/paddlePhotos';
 import { X, Upload } from 'lucide-react';
 import { PaddleProduct } from '../../../types/paddle';
+import { cleanSpecifications, specificationFields } from '../../../paddleSpecifications';
 import { adminService } from '../../../services/adminService';
 
 interface PaddleEditModalProps {
@@ -23,6 +24,7 @@ export const PaddleEditModal: React.FC<PaddleEditModalProps> = ({
   const [series, setSeries] = useState<string>(paddle?.series || '');
   const [tagline, setTagline] = useState<string>(paddle?.tagline || '');
   const [description, setDescription] = useState<string>(paddle?.description || '');
+  const [specs, setSpecs] = useState(() => cleanSpecifications(paddle?.specifications));
   const [price, setPrice] = useState<string>(paddle?.pricePHP == null ? '' : String(paddle.pricePHP));
   const [stockQuantity, setStockQuantity] = useState<number>(paddle?.stockQuantity ?? 0);
   const [imageUrl, setImageUrl] = useState<string>(paddle?.imageUrl || '');
@@ -95,9 +97,7 @@ export const PaddleEditModal: React.FC<PaddleEditModalProps> = ({
       visible,
       featured,
       imageUrl: imageUrl.trim() || null,
-      specifications: paddle?.specifications || {
-        weight: '', surface: '', core: '', coreThickness: '', gripSize: '', shape: '', balancePoint: '', playStyle: ''
-      },
+      specifications: cleanSpecifications(specs),
       themeColor: paddle?.themeColor || { face: '#0A1120', bezel: '#84CC16', accent: '#A3E635' }
     };
 
@@ -256,6 +256,32 @@ export const PaddleEditModal: React.FC<PaddleEditModalProps> = ({
               className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-300 dark:border-white/10 bg-white dark:bg-[#070D18] text-sm text-neutral-900 dark:text-white"
             />
           </div>
+
+          <fieldset disabled={saving} className="min-w-0 space-y-3">
+            <legend className="text-sm font-semibold text-neutral-900 dark:text-white">
+              Product Specifications (optional)
+            </legend>
+            <p className="text-xs text-neutral-600 dark:text-neutral-400">
+              Leave a field blank to hide it in the shop. Include units for measurements.
+            </p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {specificationFields.map(([key, label, example]) => (
+                <label key={key} className="min-w-0 text-xs font-medium text-neutral-700 dark:text-neutral-300">
+                  {label}
+                  <input
+                    type="text"
+                    value={specs[key] ?? ''}
+                    placeholder={`e.g. ${example}`}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setSpecs(previous => ({ ...previous, [key]: value }));
+                    }}
+                    className="mt-1.5 w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm text-neutral-900 dark:border-white/10 dark:bg-[#070D18] dark:text-white"
+                  />
+                </label>
+              ))}
+            </div>
+          </fieldset>
 
           <fieldset disabled={preparing || saving} className="space-y-2">
             <legend className="text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Minus, Plus, ShieldCheck, MapPin, CheckCircle2, AlertTriangle, ArrowRight } from 'lucide-react';
 import { PaddleProduct } from '../../types/paddle';
+import { visibleSpecifications } from '../../paddleSpecifications';
 import { PaddleGraphic } from './PaddleGraphic';
 
 interface PaddleDetailModalProps {
@@ -30,6 +31,7 @@ export const PaddleDetailModal: React.FC<PaddleDetailModalProps> = ({
 
   if (!product) return null;
 
+  const specs = visibleSpecifications(product.specifications);
   const isSoldOut = product.stockStatus === 'SOLD_OUT';
   const maxStock = Math.min(5, product.stockQuantity); // server allows 1-5 per order
 
@@ -125,54 +127,21 @@ export const PaddleDetailModal: React.FC<PaddleDetailModalProps> = ({
                 </p>
               </div>
 
-              {/* Technical Specifications Matrix */}
-              <div className="pt-2 border-t border-neutral-100 dark:border-white/10">
-                <div className="flex items-center justify-between mb-3">
-                  <h4 className="text-xs font-mono uppercase tracking-wider text-neutral-400 dark:text-neutral-500">
+              {specs.length > 0 && (
+                <section className="border-t border-neutral-100 pt-2 dark:border-white/10">
+                  <h4 className="mb-3 font-mono text-xs uppercase tracking-wider text-neutral-600 dark:text-neutral-400">
                     Specifications
                   </h4>
-                  <span className="text-[10px] font-mono text-neutral-400 dark:text-neutral-500">
-                    TBD on confirmed stock
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-y-3 gap-x-4 text-xs">
-                  <div>
-                    <span className="text-neutral-400 dark:text-neutral-500 block font-mono text-[11px]">Weight</span>
-                    <span className="font-semibold text-neutral-800 dark:text-neutral-200">{product.specifications.weight}</span>
-                  </div>
-
-                  <div>
-                    <span className="text-neutral-400 dark:text-neutral-500 block font-mono text-[11px]">Core</span>
-                    <span className="font-semibold text-neutral-800 dark:text-neutral-200">{product.specifications.core}</span>
-                  </div>
-
-                  <div>
-                    <span className="text-neutral-400 dark:text-neutral-500 block font-mono text-[11px]">Surface</span>
-                    <span className="font-semibold text-neutral-800 dark:text-neutral-200">{product.specifications.surface}</span>
-                  </div>
-
-                  <div>
-                    <span className="text-neutral-400 dark:text-neutral-500 block font-mono text-[11px]">Grip</span>
-                    <span className="font-semibold text-neutral-800 dark:text-neutral-200">{product.specifications.gripSize}</span>
-                  </div>
-
-                  <div>
-                    <span className="text-neutral-400 dark:text-neutral-500 block font-mono text-[11px]">Paddle Shape</span>
-                    <span className="font-semibold text-neutral-800 dark:text-neutral-200">{product.specifications.shape}</span>
-                  </div>
-
-                  <div>
-                    <span className="text-neutral-400 dark:text-neutral-500 block font-mono text-[11px]">Balance</span>
-                    <span className="font-semibold text-neutral-800 dark:text-neutral-200">{product.specifications.balancePoint || 'TBD'}</span>
-                  </div>
-
-                  <div className="col-span-2">
-                    <span className="text-neutral-400 dark:text-neutral-500 block font-mono text-[11px]">Play Style Focus</span>
-                    <span className="font-semibold text-neutral-800 dark:text-neutral-200">{product.specifications.playStyle}</span>
-                  </div>
-                </div>
-              </div>
+                  <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-xs">
+                    {specs.map(({ key, label, value }) => (
+                      <div key={key} className="min-w-0 [overflow-wrap:anywhere]">
+                        <dt className="font-mono text-[11px] text-neutral-500 dark:text-neutral-400">{label}</dt>
+                        <dd className="font-semibold text-neutral-800 dark:text-neutral-200">{value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </section>
+              )}
 
               {/* Venue Pickup Notice */}
               <div className="p-3.5 rounded-xl bg-neutral-100 dark:bg-white/5 text-xs text-neutral-600 dark:text-neutral-300 flex items-start gap-2.5">
