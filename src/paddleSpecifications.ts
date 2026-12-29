@@ -5,7 +5,7 @@ export const specificationFields = [
   ['core', 'Core', 'Polymer honeycomb'],
   ['coreThickness', 'Core Thickness', '16 mm'],
   ['surface', 'Surface', 'Raw carbon fiber'],
-  ['gripSize', 'Grip Size', '4.25 in'],
+  ['gripSize', 'Grip Length', '5.5 in'],
   ['shape', 'Paddle Shape', 'Elongated'],
   ['balancePoint', 'Balance', 'Head heavy'],
   ['playStyle', 'Play Style Focus', 'Power and control'],
