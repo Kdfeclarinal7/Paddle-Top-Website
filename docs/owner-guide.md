@@ -58,6 +58,7 @@ Under **Courts** you can disable a court long-term. For a few hours or days, use
 ## Paddles
 
 - **Add Paddle Model**: enter the name, price and stock. New paddles with a price default to **Visible in Public Shop**. Uncheck it before saving to keep a draft. Existing drafts stay hidden until you choose **Publish**. Select **Hide from shop** at any time to unpublish a listing. A paddle cannot be published without a price.
+- In **Add** or **Edit**, scroll below Description to **Product Specifications**. Enter confirmed details with units, then save. Clear a value to hide it. The shop card shows weight and core when provided. Open the product for all saved specifications.
 - **Product photo** — upload a JPG, PNG or WebP up to 20 MB, or paste an HTTPS image link. Preview the photo and save. Choose **Replace photo** to change the file or **Remove photo** to return to the illustration or enter a link. Use only photos you own or have permission to share. Uploaded photos have public URLs even when the product is hidden.
 - The shop uses a smaller thumbnail. Customers can open the larger image in the paddle details. Uploads keep their proportions up to 2,000 pixels on the longest side. Keep your original for future edits.
 - **Sell** records a counter sale and reduces stock. **+1 / −1** adjusts stock for deliveries or corrections.

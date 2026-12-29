@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowRight, CheckCircle2, AlertTriangle, XCircle } from 'lucide-react';
 import { PaddleProduct } from '../../types/paddle';
+import { visibleSpecifications } from '../../paddleSpecifications';
 import { PaddleGraphic } from './PaddleGraphic';
 
 interface PaddleCardProps {
@@ -14,6 +15,7 @@ export const PaddleCard: React.FC<PaddleCardProps> = ({
   onViewDetails,
   onQuickOrder,
 }) => {
+  const specs = visibleSpecifications(product.specifications, true);
   const isSoldOut = product.stockStatus === 'SOLD_OUT';
   const isLowStock = product.stockStatus === 'LOW_STOCK';
 
@@ -77,25 +79,16 @@ export const PaddleCard: React.FC<PaddleCardProps> = ({
           </p>
         </div>
 
-        {/* Concise Unboxed Specs Grid */}
-        <div className="mt-4 pt-3 border-t border-neutral-100 dark:border-white/5 grid grid-cols-2 gap-2 text-xs">
-          <div>
-            <span className="block text-[11px] text-neutral-400 dark:text-neutral-500 uppercase font-mono">
-              Core
-            </span>
-            <span className="font-medium text-neutral-700 dark:text-neutral-300">
-              {product.specifications.core || 'TBD'}
-            </span>
-          </div>
-          <div>
-            <span className="block text-[11px] text-neutral-400 dark:text-neutral-500 uppercase font-mono">
-              Weight
-            </span>
-            <span className="font-medium text-neutral-700 dark:text-neutral-300">
-              {product.specifications.weight || 'TBD'}
-            </span>
-          </div>
-        </div>
+        {specs.length > 0 && (
+          <dl className="mt-4 grid grid-cols-2 gap-2 border-t border-neutral-100 pt-3 text-xs dark:border-white/5">
+            {specs.map(({ key, label, value }) => (
+              <div key={key} className="min-w-0 [overflow-wrap:anywhere]">
+                <dt className="font-mono text-[11px] uppercase text-neutral-500 dark:text-neutral-400">{label}</dt>
+                <dd className="font-medium text-neutral-700 dark:text-neutral-300">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
       </div>
 
       {/* Bottom Pricing & Direct Actions */}
