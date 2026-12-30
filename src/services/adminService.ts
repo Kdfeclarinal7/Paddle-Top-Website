@@ -411,13 +411,13 @@ export const adminService = {
   async getTransactions(fromDate: string, toDate: string = getTodayDateString()): Promise<AdminTransaction[]> {
     const to = new Date(Date.parse(manilaInstant(toDate, '00:00')) + 86400000).toISOString();
     const { data, error } = await db().from('financial_transactions')
-      .select('*, court_reservations(reference_code, booking_reference, customer_name, customer_phone, starts_at, ends_at, courts(name)), paddle_orders(reference_code, customer_name, customer_phone, quantity, paddle_products(name))')
+      .select('*, court_reservations(reference_code, booking_reference, customer_name, customer_phone, starts_at, ends_at, courts(name)), paddle_orders(purchased_name, reference_code, customer_name, customer_phone, quantity, paddle_products(name))')
       .gte('created_at', manilaInstant(fromDate, '00:00')).lt('created_at', to)
       .order('created_at', { ascending: false }).limit(5000);
     if (error) throw new Error(error.message);
     type Row = TxRow & {
       court_reservations: { reference_code: string; booking_reference: string | null; customer_name: string; customer_phone: string | null; starts_at: string; ends_at: string; courts: { name: string } | null } | null;
-      paddle_orders: { reference_code: string; customer_name: string; customer_phone: string | null; quantity: number; paddle_products: { name: string } | null } | null;
+      paddle_orders: { purchased_name: string | null; reference_code: string; customer_name: string; customer_phone: string | null; quantity: number; paddle_products: { name: string } | null } | null;
     };
     return (data as unknown as Row[]).map((t) => {
       const r = t.court_reservations;
@@ -429,7 +429,7 @@ export const adminService = {
         typeLabel: TX_LABEL[t.transaction_type],
         description: r
           ? `${r.courts?.name ?? ''} · ${formatTimeDisplay(manilaTime(r.starts_at))} – ${formatTimeDisplay(manilaTime(r.ends_at))}${t.note ? ` · ${t.note}` : ''}`
-          : o ? `${o.paddle_products?.name ?? 'Paddle'} × ${o.quantity}` : (t.note ?? ''),
+          : o ? `${o.purchased_name ?? o.paddle_products?.name ?? 'Paddle'} × ${o.quantity}` : (t.note ?? ''),
         customerName: r?.customer_name ?? o?.customer_name ?? '—',
         customerPhone: r?.customer_phone ?? o?.customer_phone ?? undefined,
         amountPHP: Number(t.amount_php),
@@ -634,6 +634,7 @@ export interface AdminManualPayment {
   review_note: string | null; created_at: string;
   payment_qr_accounts: { label: string } | null;
   paddle_orders: {
+    purchased_name: string | null;
     reference_code: string; quantity: number; order_status: string; expires_at: string | null;
     paddle_products: { name: string } | null;
   } | null;
@@ -642,7 +643,7 @@ export interface AdminManualPayment {
 }
 const MP_SELECT = 'id, payment_code, status, amount_php, received_total_php, excess_php, excess_status, customer_name, customer_email, '
   + 'payer_reference, submitted_at, reconciliation_reason, review_note, created_at, payment_qr_accounts(label), '
-  + 'paddle_orders(reference_code,quantity,order_status,expires_at,paddle_products(name)), '
+  + 'paddle_orders(purchased_name,reference_code,quantity,order_status,expires_at,paddle_products(name)), '
   + 'booking_holds(court_items, starts_at, ends_at, courts(name)), manual_payment_receipts(id, payer_reference, reported_amount_php, received_amount_php, proof_path, created_at)';
 
 // ---------------------------------------------------------------- analytics

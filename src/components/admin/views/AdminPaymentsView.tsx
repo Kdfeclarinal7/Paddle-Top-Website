@@ -55,7 +55,7 @@ const PaymentCard: React.FC<{ p: AdminManualPayment; onDone: () => void }> = ({ 
           {order && (
             <div className="mt-2 text-sm">
               <strong>Paddle pickup · {order.reference_code}</strong>
-              <div>{order.paddle_products?.name ?? 'Paddle'} × {order.quantity}</div>
+              <div>{order.purchased_name ?? order.paddle_products?.name ?? 'Paddle'} × {order.quantity}</div>
               {expired && reviewable
                 ? <p className="font-semibold text-amber-600">Stock released. Any money you confirm must be returned.</p>
                 : order.expires_at && reviewable && <p>Stock held until {when(order.expires_at)}</p>}

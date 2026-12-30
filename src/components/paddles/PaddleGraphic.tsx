@@ -12,7 +12,10 @@ export const PaddleGraphic: React.FC<PaddleGraphicProps> = ({
   className = '',
   size = 'md'
 }) => {
-  const { themeColor, specifications } = product;
+  const { specifications } = product;
+  const themeColor = product.color
+    ? { ...product.themeColor, face: product.color.hex, bezel: product.color.hex }
+    : product.themeColor;
 
   // Sizing dimensions
   const heightClasses = {

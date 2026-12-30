@@ -176,4 +176,28 @@ begin
     then raise exception 'Color inventory leaked %',receipt; end if;
 end;
 $$;
+do $$
+declare
+  saved jsonb;
+  d jsonb := '{"name":"Test","color_name":"Ocean","color_hex":"#1277ff","price_php":990,"visible":true,"specifications":{"weight":"6oz"}}';
+  original uuid;
+  sibling uuid;
+begin
+  perform set_config('request.jwt.claim.sub','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',true);
+  begin
+    perform public.admin_save_paddle_color(null,d);
+    raise exception 'unauthorized accepted';
+  exception when others then if sqlerrm='unauthorized accepted' then raise; end if; end;
+  perform set_config('request.jwt.claim.sub','cccccccc-cccc-4ccc-8ccc-cccccccccccc',true);
+  original := (public.admin_save_paddle_product(null,d)->>'id')::uuid;
+  sibling := (public.admin_save_paddle_product(null,d)->>'id')::uuid;
+  perform public.admin_adjust_paddle_stock(original,3);
+  perform public.admin_adjust_paddle_stock(sibling,5);
+  saved := public.admin_save_paddle_color(original,d);
+  perform public.admin_save_paddle_color(sibling,d || jsonb_build_object('link_id',original,'color_name','Gold','price_override',1490,'default_color',true));
+  perform public.admin_save_paddle_color(original,d || jsonb_build_object('family_id',saved->>'family_id','price_php',1250,'name','Pro','specifications',jsonb_build_object('weight','7oz')));
+  if not exists(select from public.paddle_products where id=sibling and stock_quantity=5 and price_php=1490 and model_price=1250 and name='Pro — Gold' and specifications->>'weight'='7oz' and default_color) then raise exception 'link failed'; end if;
+  if not exists(select from public.paddle_products where id=original and stock_quantity=3 and price_php=1250 and not default_color) then raise exception 'original failed'; end if;
+end;
+$$;
 rollback;
