@@ -73,3 +73,10 @@ Under **Courts** you can disable a court long-term. For a few hours or days, use
 ## Access
 
 Owner access is granted by a database entry, not by email address. To add or remove an owner, ask your developer (see `docs/auth-setup.md`).
+
+## Selling a model in multiple colors
+
+1. In **Paddles & Orders**, add a paddle or edit an existing one. Check **Sell this paddle by color**. Start a new model, give the current stock a color name and swatch, and save. Use the model name without the color.
+2. Choose **+ Add color** next to that inventory item. Enter the new color, upload its photo and enter only its own stock. Leave the price override empty to use the model price. Save each color separately.
+3. If the other color already has its own inventory row, edit that row instead. Check **Sell this paddle by color** and select the first model under **Group with**. This replaces shared details with the selected model’s details and retains this row’s inventory and photo. Check the price before saving. Do not add the same units twice.
+4. Edit any linked row to update the whole model’s name, description, series, specifications or base price. Photos, taglines, visibility, overrides and quantities belong to individual colors. Mark a preferred color to show it first when available. Hide a discontinued color using its visibility control. An item with zero stock stays visible as sold out.

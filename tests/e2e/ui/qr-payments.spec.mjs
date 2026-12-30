@@ -254,3 +254,34 @@ test('paddle QR: resume, send proof, verify once and collect without another cha
   const { data: product } = await admin.from('paddle_products').select('stock_quantity').eq('name', name).single();
   expect(product.stock_quantity).toBe(1);
 });
+
+test('owner colors share a card, switch stock and price, and follow checkout', async ({ page }) => {
+  const model = 'Color test ' + Date.now();
+  await signInAs(page, 'owner');
+  await page.goto('/admin?tab=paddles');
+  await page.getByRole('button', { name: 'Add Paddle Model' }).click();
+  await page.getByPlaceholder('e.g. PT Sample Paddle Apex').fill(model);
+  await page.getByLabel('Sell this paddle by color').check();
+  await page.getByLabel('Color name').fill('Pearl');
+  await page.getByLabel('Price in PHP').fill('1500');
+  await page.getByRole('button', { name: 'Create Paddle' }).click();
+  const row = page.getByRole('row').filter({ hasText: model });
+  await row.getByRole('button', { name: /Add color/ }).click();
+  await page.getByLabel('Color name').fill('Ruby');
+  await page.getByLabel('Stock quantity').fill('2');
+  await page.getByLabel(/Color price override/).fill('1750');
+  await page.getByRole('button', { name: 'Save Color' }).click();
+  await expect(row).toHaveCount(2);
+  await page.goto('/paddles');
+  await expect(page.getByRole('heading', { name: model, exact: true })).toHaveCount(1);
+  const card = page.locator('div').filter({ hasText: model }).filter({ has: page.getByRole('group', { name: 'Choose color' }) }).filter({ has: page.getByRole('button', { name: 'Specs & Details' }) }).last();
+  await expect(card.getByRole('button', { name: 'Ruby' })).toHaveAttribute('aria-pressed','true');
+  await card.getByRole('button', { name: /Pearl/ }).click();
+  await expect(card.getByRole('button', { name: 'Sold Out', exact: true })).toBeDisabled();
+  await card.getByRole('button', { name: 'Specs & Details' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Ruby' }).click();
+  await expect(dialog.getByText('₱1,750')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Buy Now' }).click();
+  await expect(page.getByText(model + ' — Ruby', { exact: true }).first()).toBeVisible();
+});

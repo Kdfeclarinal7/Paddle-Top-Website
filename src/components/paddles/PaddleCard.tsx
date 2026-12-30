@@ -2,16 +2,19 @@ import React from 'react';
 import { ArrowRight, CheckCircle2, AlertTriangle, XCircle } from 'lucide-react';
 import { PaddleProduct } from '../../types/paddle';
 import { visibleSpecifications } from '../../paddleSpecifications';
+import { PaddleColors } from './PaddleColors';
 import { PaddleGraphic } from './PaddleGraphic';
 
 interface PaddleCardProps {
+  options: PaddleProduct[];
+  onSelect: (p: PaddleProduct) => void;
   product: PaddleProduct;
   onViewDetails: (product: PaddleProduct) => void;
   onQuickOrder: (product: PaddleProduct) => void;
 }
 
 export const PaddleCard: React.FC<PaddleCardProps> = ({
-  product,
+  product, options, onSelect,
   onViewDetails,
   onQuickOrder,
 }) => {
@@ -72,13 +75,14 @@ export const PaddleCard: React.FC<PaddleCardProps> = ({
             onClick={() => onViewDetails(product)}
             className="text-lg sm:text-xl font-bold text-neutral-900 dark:text-white cursor-pointer hover:text-[#4D7C0F] dark:hover:text-[#A3E635] transition-colors leading-snug"
           >
-            {product.name}
+            {product.color?.model ?? product.name}
           </h3>
           <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400 line-clamp-1">
             {product.tagline}
           </p>
         </div>
 
+        <PaddleColors product={product} options={options} select={onSelect} />
         {specs.length > 0 && (
           <dl className="mt-4 grid grid-cols-2 gap-2 border-t border-neutral-100 pt-3 text-xs dark:border-white/5">
             {specs.map(({ key, label, value }) => (

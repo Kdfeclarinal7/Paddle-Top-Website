@@ -3,6 +3,7 @@ import { Search, Sparkles, ShieldCheck, MapPin, RefreshCw, SlidersHorizontal, Ar
 import { BlurFade } from '../ui/MotionPrimitives';
 import { PaddleProduct } from '../../types/paddle';
 import { fetchPublicPaddles } from '../../services/paddleService';
+import { familyKey, groupPaddles } from './PaddleColors';
 import { PaddleCard } from './PaddleCard';
 import { PaddleDetailModal } from './PaddleDetailModal';
 import { PaddleOrderModal } from './PaddleOrderModal';
@@ -33,9 +34,14 @@ export const PaddlesPage: React.FC<PaddlesPageProps> = ({
     quantity: number;
   } | null>(null);
 
+  const [choices, setChoices] = useState<Record<string, string>>({});
+  const selectColor = (item: PaddleProduct) =>
+    setChoices(prev => ({ ...prev, [familyKey(item)]: item.id }));
+  const groups = useMemo(() => groupPaddles(products), [products]);
+
   // Filter logic
   const filteredProducts = useMemo(() => {
-    return products.filter((item) => {
+    return groupPaddles(products.filter((item) => {
       // Category filter
       if (activeCategory === 'LOW_STOCK') {
         if (item.stockStatus !== 'LOW_STOCK') return false;
@@ -57,7 +63,7 @@ export const PaddlesPage: React.FC<PaddlesPageProps> = ({
       }
 
       return true;
-    });
+    }));
   }, [products, activeCategory, searchQuery]);
 
   const loadCatalog = useCallback(async () => {
@@ -170,7 +176,7 @@ export const PaddlesPage: React.FC<PaddlesPageProps> = ({
                   : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white bg-neutral-100 dark:bg-white/5'
               }`}
             >
-              All Available ({products.length})
+              All Available ({groups.length})
             </button>
 
             <button
@@ -324,14 +330,18 @@ export const PaddlesPage: React.FC<PaddlesPageProps> = ({
         ) : (
           /* Real Products Grid */
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredProducts.map((product) => (
-              <PaddleCard
-                key={product.id}
+            {filteredProducts.map(matches => {
+              const key = familyKey(matches[0]);
+              const product = matches.find(item => item.id === choices[key]) ?? matches[0];
+              return <PaddleCard
+                key={key}
                 product={product}
+                options={matches}
+                onSelect={selectColor}
                 onViewDetails={(prod) => setSelectedProductForDetail(prod)}
                 onQuickOrder={handleOpenQuickOrder}
-              />
-            ))}
+              />;
+            })}
           </div>
         )}
 
@@ -359,7 +369,10 @@ export const PaddlesPage: React.FC<PaddlesPageProps> = ({
       {/* Product Detail Modal */}
       {selectedProductForDetail && (
         <PaddleDetailModal
+          key={selectedProductForDetail.id}
           product={selectedProductForDetail}
+          options={groups.find(group => familyKey(group[0]) === familyKey(selectedProductForDetail)) ?? []}
+          onSelect={item => { selectColor(item); setSelectedProductForDetail(item); }}
           onClose={() => setSelectedProductForDetail(null)}
           onProceedToOrder={handleProceedFromDetail}
         />

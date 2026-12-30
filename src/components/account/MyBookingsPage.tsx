@@ -245,7 +245,7 @@ export const MyBookingsPage: React.FC<{ onNavigateHome: () => void; onNavigateBo
                     <li key={o.id} className="p-4 rounded-xl border border-neutral-200/80 dark:border-white/10 bg-white dark:bg-[#0E172A] space-y-3">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div>
-                          <div className="font-display font-bold">{o.paddle_products?.name ?? 'Paddle'} × {o.quantity}</div>
+                          <div className="font-display font-bold">{o.purchased_name ?? o.paddle_products?.name ?? 'Paddle'} × {o.quantity}</div>
                           <div className="text-sm font-mono text-neutral-500">
                             Ref {o.reference_code} · Venue pickup · {o.qr_request_id
                               ? (o.payment_status === 'paid' ? 'Paid by QR' : 'QR payment')

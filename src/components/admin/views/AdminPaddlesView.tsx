@@ -20,6 +20,7 @@ export const AdminPaddlesView: React.FC<AdminPaddlesViewProps> = ({ onRefreshAll
   const paddles = inventory.data ?? [];
   const orders = orderList.data ?? [];
 
+  const [source, setSource] = useState<PaddleProduct | null>(null);
   const [editPaddle, setEditPaddle] = useState<PaddleProduct | null | undefined>(undefined); // undefined=closed, null=create new
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -202,6 +203,16 @@ export const AdminPaddlesView: React.FC<AdminPaddlesViewProps> = ({ onRefreshAll
                           <div>
                             <div className="font-bold text-neutral-900 dark:text-white">
                               {p.name}
+                              {p.color && (
+                                <div className="mt-1 flex items-center gap-2 text-xs font-medium">
+                                  <span className="h-4 w-4 rounded-full border" style={{ backgroundColor: p.color.hex }} />
+                                  {p.color.preferred && <span>Default</span>}
+                                  <button type="button" className="underline underline-offset-2"
+                                    onClick={() => { setSource(p); setEditPaddle(null); }}>
+                                    + Add color
+                                  </button>
+                                </div>
+                              )}
                             </div>
                             <div className="flex flex-wrap items-center gap-2 mt-1">
                               <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${p.visible
@@ -507,7 +518,9 @@ export const AdminPaddlesView: React.FC<AdminPaddlesViewProps> = ({ onRefreshAll
       {editPaddle !== undefined && (
         <PaddleEditModal
           isOpen={editPaddle !== undefined}
-          onClose={() => setEditPaddle(undefined)}
+          source={source}
+          inventory={paddles}
+          onClose={() => { setSource(null); setEditPaddle(undefined); }}
           onSuccess={refresh}
           paddle={editPaddle}
         />
