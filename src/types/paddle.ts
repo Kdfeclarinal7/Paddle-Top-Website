@@ -17,6 +17,16 @@ export interface PaddleSpecification {
 }
 
 export interface PaddleProduct {
+  color?: {
+    familyId?: string;
+    model: string;
+    name: string;
+    hex: string;
+    preferred: boolean;
+    basePrice: number;
+    override: number | null;
+    linkId?: string;
+  };
   id: string;
   slug: string;
   name: string;

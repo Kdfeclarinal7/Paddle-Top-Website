@@ -471,9 +471,14 @@ export const adminService = {
     const photoId = uploaded ?? (previous && previous.imageUrl === p.imageUrl ? previous.photoId : null);
     let saved: PaddleRow;
     try {
-      saved = await rpc<PaddleRow>('admin_save_paddle_product', {
+      saved = await rpc<PaddleRow>(p.color ? 'admin_save_paddle_color' : 'admin_save_paddle_product', {
         p_id: previous?.id ?? null,
         p_data: {
+          ...(p.color && {
+            family_id: p.color.familyId, color_name: p.color.name, color_hex: p.color.hex,
+            default_color: p.color.preferred, price_override: p.color.override, link_id: p.color.linkId,
+            stock_delta: p.stockQuantity - (previous?.stockQuantity ?? 0),
+          }),
           name: p.name, series: p.series, tagline: p.tagline, short_description: p.shortDescription,
           description: p.description, price_php: p.pricePHP, visible: p.visible, featured: p.featured,
           specifications: p.specifications, theme_color: p.themeColor, image_url: photoId ? null : p.imageUrl,
@@ -515,6 +520,7 @@ export const adminService = {
       order_status: string; payment_status: string; pickup_note: string | null; created_at: string;
       qr_request_id: string | null;
       manual_payments: { payment_code: string } | null;
+      purchased_name: string | null;
       expires_at: string | null; cancelled_reason: PaddleOrder['cancelledReason'];
       paddle_products: { name: string; series: string | null } | null;
       financial_transactions: { payment_method: string | null; payment_status: string }[] | null;
@@ -525,7 +531,7 @@ export const adminService = {
       paymentCode: o.manual_payments?.payment_code,
       orderCode: o.reference_code,
       productId: o.product_id,
-      productName: o.paddle_products?.name ?? 'Paddle',
+      productName: o.purchased_name ?? o.paddle_products?.name ?? 'Paddle',
       productSeries: o.paddle_products?.series ?? '',
       quantity: o.quantity,
       unitPricePHP: Number(o.unit_price_php),

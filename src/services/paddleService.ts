@@ -5,6 +5,13 @@ import type { PaddleProduct, StockStatus } from '../types/paddle';
 
 // Row shape of public.paddle_products.
 export interface PaddleRow {
+  family_id?: string | null;
+  model_name?: string;
+  color_name?: string;
+  color_hex?: string;
+  default_color?: boolean;
+  model_price?: number | string;
+  price_override?: number | string | null;
   id: string;
   slug: string;
   name: string;
@@ -37,6 +44,11 @@ export function mapPaddle(row: PaddleRow): PaddleProduct {
   return {
     id: row.id,
     slug: row.slug,
+    color: row.family_id ? {
+      familyId: row.family_id, model: row.model_name ?? row.name, name: row.color_name ?? '',
+      hex: row.color_hex ?? '#888888', preferred: !!row.default_color,
+      basePrice: Number(row.model_price), override: row.price_override == null ? null : Number(row.price_override),
+    } : undefined,
     name: row.name,
     series: row.series ?? '',
     tagline: row.tagline ?? '',
@@ -127,6 +139,7 @@ export interface MyPaddleOrder {
   created_at: string;
   expires_at: string | null;
   cancelled_reason: string | null;
+  purchased_name: string | null;
   paddle_products: { name: string } | null;
 }
 
@@ -135,7 +148,7 @@ export async function fetchMyPaddleOrders(userId: string): Promise<MyPaddleOrder
   if (!supabase) return [];
   await supabase.rpc('release_expired_paddle_orders'); // so lapsed orders show as expired
   const { data, error } = await supabase.from('paddle_orders')
-    .select('id, qr_request_id, reference_code, quantity, total_price_php, order_status, payment_status, created_at, expires_at, cancelled_reason, paddle_products(name)')
+    .select('id, qr_request_id, reference_code, quantity, total_price_php, order_status, payment_status, created_at, expires_at, cancelled_reason, purchased_name, paddle_products(name)')
     .eq('customer_user_id', userId)
     .order('created_at', { ascending: false }).limit(50);
   if (error) throw new Error(error.message);

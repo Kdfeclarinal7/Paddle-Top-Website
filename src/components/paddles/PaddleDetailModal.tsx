@@ -2,16 +2,19 @@ import React, { useState, useEffect } from 'react';
 import { X, Minus, Plus, ShieldCheck, MapPin, CheckCircle2, AlertTriangle, ArrowRight } from 'lucide-react';
 import { PaddleProduct } from '../../types/paddle';
 import { visibleSpecifications } from '../../paddleSpecifications';
+import { PaddleColors } from './PaddleColors';
 import { PaddleGraphic } from './PaddleGraphic';
 
 interface PaddleDetailModalProps {
+  options: PaddleProduct[];
+  onSelect: (p: PaddleProduct) => void;
   product: PaddleProduct | null;
   onClose: () => void;
   onProceedToOrder: (product: PaddleProduct, quantity: number) => void;
 }
 
 export const PaddleDetailModal: React.FC<PaddleDetailModalProps> = ({
-  product,
+  product, options, onSelect,
   onClose,
   onProceedToOrder,
 }) => {
@@ -119,7 +122,7 @@ export const PaddleDetailModal: React.FC<PaddleDetailModalProps> = ({
                 </div>
 
                 <h2 id="modal-paddle-title" className="text-2xl sm:text-3xl font-extrabold text-neutral-900 dark:text-white leading-tight">
-                  {product.name}
+                  {product.color?.model ?? product.name}
                 </h2>
 
                 <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
@@ -127,6 +130,7 @@ export const PaddleDetailModal: React.FC<PaddleDetailModalProps> = ({
                 </p>
               </div>
 
+              <PaddleColors product={product} options={options} select={onSelect} />
               {specs.length > 0 && (
                 <section className="border-t border-neutral-100 pt-2 dark:border-white/10">
                   <h4 className="mb-3 font-mono text-xs uppercase tracking-wider text-neutral-600 dark:text-neutral-400">

@@ -141,4 +141,39 @@ begin
     then raise exception 'Unsafe late payment %',m; end if;
 end;
 $$;
+
+-- Color variants reuse the stock ledger for pickup and manual QR.
+set local role authenticated;
+do $$
+declare
+  owner_id uuid := 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  player uuid := 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  payload jsonb := '{"name":"Ace","price_php":300,"visible":true,"color_name":"Blue","color_hex":"#0011ff","stock_delta":2,"specifications":{}}';
+  blue uuid;
+  red uuid;
+  receipt jsonb;
+begin
+  perform set_config('request.jwt.claim.sub',owner_id::text,true);
+  blue := (public.admin_save_paddle_color(null,payload)->>'id')::uuid;
+  red := (public.admin_save_paddle_color(null,payload || jsonb_build_object(
+    'link_id',blue,'color_name','Red','color_hex','#ff0011','price_override',450))->>'id')::uuid;
+  begin
+    perform public.admin_save_paddle_color(null,payload || jsonb_build_object('link_id',blue));
+    raise exception 'Duplicate accepted';
+  exception when others then if sqlerrm not like '%already has that color%' then raise; end if; end;
+  perform set_config('request.jwt.claim.sub',player::text,true);
+  receipt := public.create_paddle_order(red,1,'Customer','09000000000',null);
+  if receipt->>'purchased_name' is distinct from 'Ace — Red' or (receipt->>'total_price_php')::numeric<>450
+    then raise exception 'Wrong variant %',receipt; end if;
+  perform set_config('request.jwt.claim.sub',owner_id::text,true);
+  perform public.admin_update_paddle_order_status((receipt->>'id')::uuid,'cancelled');
+  perform set_config('request.jwt.claim.sub',player::text,true);
+  receipt := public.create_qr_paddle_order(blue,1,'Customer','09000000000',null,
+    '11111111-1111-4111-8111-111111111111',gen_random_uuid());
+  if receipt#>>'{paddle_order,product_name}' is distinct from 'Ace — Blue'
+    or (select stock_quantity from public.paddle_products where id=blue)<>1
+    or (select stock_quantity from public.paddle_products where id=red)<>2
+    then raise exception 'Color inventory leaked %',receipt; end if;
+end;
+$$;
 rollback;
