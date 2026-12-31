@@ -374,6 +374,9 @@ export const adminService = {
   markTransactionPaid: (transactionId: string, method: AdminPaymentMethod) =>
     rpc<void>('admin_mark_transaction_paid', { p_transaction_id: transactionId, p_payment_method: method }),
 
+  walkInSlots: (courtId: CourtId, date: string) =>
+    rpc<import('./walkInHours').WalkInSlot[]>('admin_walk_in_slots', { p_court_id: courtId, p_date: date }),
+
   addWalkIn: (p: {
     courtId: CourtId; date: string; startTime: string; hours: number; customerName: string;
     customerPhone?: string; paymentMethod: AdminPaymentMethod | null; notes?: string;
