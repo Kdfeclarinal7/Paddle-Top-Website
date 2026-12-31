@@ -34,7 +34,7 @@ Under **Courts** you can disable a court long-term. For a few hours or days, use
 ## Daily use
 
 - **Today (Live Desk)** — who is on which court now, what's next, today's paid and pending totals.
-  - **Register Walk-In**: pick court, date, start time, hours, name. Choose how they paid, or *Not yet paid* if they'll pay later.
+  - **Register Walk-In**: pick a court, date and start time. Choose a duration by its end time, then enter the player name. You can include the current hour and continue until closing or the next booking, hold or closure. Use **Refresh** to recheck openings. If another booking takes the slot before confirmation, choose a new time. Choose how they paid, or *Not yet paid* if they'll pay later.
   - Click a booking to check in, mark completed or no-show, extend the session, record a payment, or cancel.
 - **Reservations** — search by name, phone, email or reference code (searches all dates), or browse Today/Tomorrow/Upcoming/Past.
 - **Closures** — block a court or the whole venue for maintenance, rain or events. Customers see **Closed** and the chosen reason on the affected hours. Choose **Other** to write your own public explanation, such as “Holiday hours”. Keep personal information out of it. A staff note entered with a preset reason stays private. Existing bookings in that window are listed so you can contact the players; they are not cancelled automatically.
